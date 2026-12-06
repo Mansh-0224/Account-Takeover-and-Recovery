@@ -40,7 +40,7 @@ public class CurrentSessionResolver {
         String token = extractToken(request)
                 .orElseThrow(() -> new UnauthorizedException("You must be logged in to do this."));
 
-        Session session = sessionService.resolve(token)
+        Session session = sessionService.resolveForAuthentication(token)
                 .orElseThrow(() -> new UnauthorizedException("Your session has expired or was revoked. Please log in again."));
 
         String currentDeviceId = request.getHeader("X-Device-Id");
@@ -48,6 +48,7 @@ public class CurrentSessionResolver {
         if (tokenReplayDetector.checkAndHandle(session, currentDeviceId, currentIp)) {
             throw new UnauthorizedException("This session was revoked after suspicious reuse was detected. Please log in again.");
         }
+        sessionService.recordAuthenticatedUse(session, currentDeviceId, currentIp);
 
         return new AuthenticatedUser(
                 session.getUser().getId(),

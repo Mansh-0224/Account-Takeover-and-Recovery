@@ -95,6 +95,13 @@ public class TokenReplayDetector {
         assessment.setTenantId(session.getTenantId());
         assessment.setUserId(user.getId());
         assessment.setScore(result.score());
+        assessment.setRuleBasedScore(result.ruleBasedScore());
+        assessment.setBehavioralDeviationScore(result.behavioralDeviationScore());
+        assessment.setRiskCategory(result.riskCategory());
+        assessment.setEvidenceQuality(result.evidenceQuality());
+        assessment.setModelVersion(result.modelVersion());
+        assessment.setExplanation(result.explanation());
+        assessment.setRecommendedAction(result.recommendedAction());
         assessment.setRiskLevel(result.level());
         assessment.setSignals(List.copyOf(result.signals()));
         assessment.setTriggerType(RiskTriggerType.TOKEN_REPLAY);

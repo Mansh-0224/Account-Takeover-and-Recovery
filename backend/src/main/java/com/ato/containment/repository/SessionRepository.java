@@ -23,11 +23,9 @@ public interface SessionRepository extends JpaRepository<Session, String> {
 
     List<Session> findByUserIdAndStatus(String userId, SessionStatus status);
 
-    // Used by risk/RiskEngine's NEW_DEVICE / UNUSUAL_LOCATION signals: "has
-    // this user ever had a session with this device/location before?"
+    // Used by deterministic device familiarity checks. Location values are
+    // not used as trusted geographic evidence by the risk engine.
     boolean existsByUserIdAndDeviceId(String userId, String deviceId);
-
-    boolean existsByUserIdAndLocation(String userId, String location);
 
     long countByUserIdAndStatus(String userId, SessionStatus status);
 }

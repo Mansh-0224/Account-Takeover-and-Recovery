@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -88,7 +89,7 @@ class AuthControllerTest {
     void lowRiskLogin_succeeds_withNoStepUpFlag() throws Exception {
         User user = sampleUser();
         RiskAssessment assessment = assessmentWith(RiskLevel.LOW, 0);
-        given(authService.attemptLogin(any(), any(), any(), any(), any()))
+        given(authService.attemptLogin(any(), any(), any(), any(), nullable(String.class)))
                 .willReturn(new AuthService.LoginOutcome(AuthService.Status.SUCCESS, user, assessment));
         given(sessionService.create(any(), any(), any(), any(), any()))
                 .willReturn(new SessionService.NewSession("raw-token-value", new Session()));
@@ -105,7 +106,7 @@ class AuthControllerTest {
     void mediumRiskLogin_succeeds_butFlagsStepUpRequired() throws Exception {
         User user = sampleUser();
         RiskAssessment assessment = assessmentWith(RiskLevel.MEDIUM, 40, RiskSignal.NEW_DEVICE, RiskSignal.UNUSUAL_LOCATION);
-        given(authService.attemptLogin(any(), any(), any(), any(), any()))
+        given(authService.attemptLogin(any(), any(), any(), any(), nullable(String.class)))
                 .willReturn(new AuthService.LoginOutcome(AuthService.Status.SUCCESS, user, assessment));
         given(sessionService.create(any(), any(), any(), any(), any()))
                 .willReturn(new SessionService.NewSession("raw-token-value", new Session()));
@@ -122,7 +123,7 @@ class AuthControllerTest {
     void highRiskLogin_isBlocked_withItsOwnDistinctMessage() throws Exception {
         User user = sampleUser();
         RiskAssessment assessment = assessmentWith(RiskLevel.HIGH, 65, RiskSignal.NEW_DEVICE, RiskSignal.MULTIPLE_FAILED_LOGINS);
-        given(authService.attemptLogin(any(), any(), any(), any(), any()))
+        given(authService.attemptLogin(any(), any(), any(), any(), nullable(String.class)))
                 .willReturn(new AuthService.LoginOutcome(AuthService.Status.BLOCKED_HIGH_RISK, user, assessment));
 
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
@@ -133,7 +134,7 @@ class AuthControllerTest {
 
     @Test
     void wrongCredentials_getsTheGenericMessage_notTheBlockedOne() throws Exception {
-        given(authService.attemptLogin(any(), any(), any(), any(), any()))
+        given(authService.attemptLogin(any(), any(), any(), any(), nullable(String.class)))
                 .willReturn(AuthService.LoginOutcome.invalid());
 
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)

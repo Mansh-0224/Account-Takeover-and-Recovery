@@ -1,6 +1,8 @@
 package com.ato.containment.controller;
 
 import com.ato.containment.dto.RiskAssessmentDto;
+import com.ato.containment.exception.ForbiddenException;
+import com.ato.containment.exception.ResourceNotFoundException;
 import com.ato.containment.repository.RiskAssessmentRepository;
 import com.ato.containment.security.AuthenticatedUser;
 import com.ato.containment.security.CurrentSessionResolver;
@@ -31,9 +33,27 @@ public class RiskAssessmentController {
     @GetMapping
     public List<RiskAssessmentDto> list(HttpServletRequest request, @RequestParam(required = false) String userId) {
         AuthenticatedUser current = currentSessionResolver.require(request);
-        List<com.ato.containment.model.RiskAssessment> results = userId != null
-                ? riskAssessmentRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(current.tenantId(), userId)
-                : riskAssessmentRepository.findByTenantIdOrderByCreatedAtDesc(current.tenantId());
+        boolean admin = isAdmin(current);
+        if (userId != null && !admin && !userId.equals(current.userId()))
+            throw new ResourceNotFoundException("No risk assessments found for this account.");
+        List<com.ato.containment.model.RiskAssessment> results = admin && userId == null
+                ? riskAssessmentRepository.findByTenantIdOrderByCreatedAtDesc(current.tenantId())
+                : riskAssessmentRepository.findByTenantIdAndUserIdOrderByCreatedAtDesc(current.tenantId(),
+                        userId == null ? current.userId() : userId);
         return results.stream().map(RiskAssessmentDto::from).toList();
+    }
+
+    @GetMapping("/{id}")
+    public RiskAssessmentDto detail(HttpServletRequest request, @org.springframework.web.bind.annotation.PathVariable String id) {
+        AuthenticatedUser current = currentSessionResolver.require(request);
+        com.ato.containment.model.RiskAssessment assessment = riskAssessmentRepository
+                .findByIdAndTenantId(id, current.tenantId())
+                .filter(a -> isAdmin(current) || a.getUserId().equals(current.userId()))
+                .orElseThrow(() -> new ResourceNotFoundException("No risk assessment found with this id."));
+        return RiskAssessmentDto.from(assessment);
+    }
+
+    private static boolean isAdmin(AuthenticatedUser user) {
+        return "TENANT_ADMIN".equals(user.role()) || "SECURITY_ADMIN".equals(user.role());
     }
 }

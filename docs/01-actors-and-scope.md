@@ -1,66 +1,30 @@
-# 01. Actors and Scope
+# Actors and Scope
 
-## 1. Product summary
+## Purpose
 
-Small SaaS companies rarely have a security team. When a customer's account is hijacked, they have no fast way
-to **detect** it, **stop the damage**, and **safely give the account back**. This service does that:
+This project demonstrates account takeover detection, containment, and recovery for a small multi-tenant SaaS application. It provides a demo account system so the security workflows can be exercised locally.
 
-1. **Detect** suspicious logins and stolen-token use.
-2. **Contain** the account (lock it, kill all sessions) so the attacker loses access.
-3. **Recover** the account by verifying the real owner and restoring access.
-4. **Record** everything in an audit trail, separated per tenant.
+## Actors
 
-## 2. Design decisions and assumptions
+| Actor | Current role and access |
+|---|---|
+| SaaS user | `USER`; manages their own profile and sessions and can use public recovery routes. |
+| Tenant admin | `TENANT_ADMIN`; manages users and performs the administrative incident and recovery-history actions allowed within their tenant. |
+| Security admin | `SECURITY_ADMIN`; receives the same tenant-scoped access as other signed-in users; cross-tenant administration is not implemented. |
+| System | Evaluates login risk, records security events, contains accounts on high-risk login or token replay, and applies recovery state changes. |
+| Simulated attacker | A test scenario only; there is no attacker account role or production attack simulator. |
 
-| # | Decision | Reason |
-|---|---|---|
-| D1 | Single Spring Boot application (modular monolith) | Simple to build, run, and explain as a project |
-| D2 | Shared database, shared schema, `tenant_id` on every row | Cheapest multi-tenancy model; isolation enforced in code and tests |
-| D3 | The app includes a demo SaaS layer (users, login, sessions) | ATO protection needs real logins to protect |
-| D4 | Email delivery is simulated (`notifications` table) | No SMTP or AWS SES needed locally |
-| D5 | Geo-location and device come from request headers in the `dev` profile | Makes attacks easy to simulate; real geo-IP is optional later |
-| D6 | Role-based access: `USER`, `TENANT_ADMIN`, `SECURITY_ADMIN` | Matches the actors below |
-| D7 | The Security Admin belongs to a special `platform` tenant and can read across tenants (audited) | Keeps `users.tenant_id` always set |
+## Implemented behavior
 
-## 3. Actors
+- Tenant-scoped registration, login, opaque bearer-token sessions, session management, and role checks.
+- Explainable login rules combined with a tenant-scoped local one-class SVM over clean login history.
+- Security-event search, incident lifecycle actions, automatic containment, and self-service recovery.
+- Device and network familiarity plus time-pattern signals; raw IP addresses are not treated as geographic locations.
 
-| Actor | Type | Description | Typical goals |
-|---|---|---|---|
-| **SaaS User** | Human, role `USER` | Normal user of a tenant's application | Log in, manage own sessions, regain access after a takeover |
-| **Tenant Admin** | Human, role `TENANT_ADMIN` | Manages users and security settings for **one** tenant | Add users, review incidents, contain or release users, approve recoveries |
-| **Security Admin** | Human, role `SECURITY_ADMIN` | Platform-level monitor across all tenants | Watch incidents, review audit logs, tune default risk rules |
-| **Attacker** | Simulated | Malicious outsider (never a real account role) | Take over accounts using stolen passwords or tokens |
-| **System** | Automated | The risk engine and background jobs | Score logins, open incidents, contain accounts, expire tokens |
+Medium-risk login is flagged for step-up verification, but no challenge is enforced. The recovery code is not delivered by email or SMS. A local test option can expose a code for private development. See the [workflow](03-ato-workflow.md) and [API reference](05-api-design.md) for the current details.
 
-The **Attacker** exists only as a test tool: scripts and dev-profile simulator endpoints that perform the
-attacks listed in `06-threat-scenarios.md`.
+## Not implemented
 
-## 4. Permission matrix
-
-| Capability | SaaS User | Tenant Admin | Security Admin |
-|---|---|---|---|
-| Log in, view own profile | Yes | Yes | Yes |
-| View / revoke own sessions | Yes | Yes | Yes |
-| Start own account recovery (public flow) | Yes | Yes | Yes |
-| Create and list users | No | Own tenant | Read: all tenants |
-| View incidents | No | Own tenant | All tenants |
-| Manually contain / release a user | No | Own tenant | All tenants (audited) |
-| Approve admin-assisted recovery | No | Own tenant | All tenants (audited) |
-| Change risk thresholds | No | Own tenant | Platform defaults |
-| View audit logs | No | Own tenant | All tenants |
-| Use attacker simulator | dev profile only | dev profile only | dev profile only |
-
-## 5. Scope
-
-**In scope**
-- Login risk scoring using simple rules (new device, new country, impossible travel, failed-login bursts, bad IP list)
-- Refresh-token replay detection and session binding
-- Incident lifecycle, containment actions, recovery flows, step-up verification (email OTP)
-- Tenant isolation and tests for it
-- Security audit log
-
-**Out of scope (for now)**
-- Real email/SMS delivery, real geo-IP database, authenticator-app MFA
-- Machine-learning detection
-- Phishing, malware or network-level DDoS protection
-- Password-reset UX polish, billing, a full SaaS product
+- Email/SMS recovery delivery, step-up challenge, refresh-token rotation, manual account release, and admin-approved recovery.
+- Cross-tenant security-admin operations, ML training from labeled data, external AI services, and AWS hosting or EBS snapshot recovery.
+- Production deployment controls, database migrations, and broad production hardening.

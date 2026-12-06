@@ -6,7 +6,7 @@ Project exploring account takeover detection, account containment, and account r
 
 The local application uses Java 17, Spring Boot 3.5, Maven, MySQL, and Spring Data JPA. Its browser interface is built with HTML, CSS, and JavaScript; it is not a separate frontend framework.
 
-Implemented backend features include tenant-scoped accounts, bearer-token sessions, login risk scoring, token-replay response, database-backed security events, incident management, automatic account containment, and self-service recovery. Recovery delivery is local-only; there is no email or SMS provider. Medium-risk logins are flagged for step-up verification, but no challenge is implemented. AWS infrastructure, EBS snapshot recovery, refresh-token rotation, and a separate audit-log service are not implemented.
+Implemented backend features include tenant-scoped accounts, opaque bearer-token sessions, explainable login rules, a local unsupervised anomaly model, replay response, database-backed security events, incident management, account containment, and self-service recovery. The anomaly model uses Tribuo's one-class SVM with a rolling per-account profile. It is advisory in the default shadow mode; no external AI service or supervised classifier is used. There is no trusted geolocation provider, no email/SMS recovery delivery, and no enforced step-up challenge. AWS infrastructure, EBS snapshot recovery, refresh-token rotation, and a separate audit-log service are not implemented.
 
 ## Authentication, sessions, and tenant access
 
@@ -19,16 +19,20 @@ Implemented backend features include tenant-scoped accounts, bearer-token sessio
 
 ## Risk detection and security events
 
-The rule-based risk engine (not machine learning) uses these signals:
+The risk engine combines deterministic rules with a local Tribuo 4.3.2 one-class SVM. It builds a tenant-scoped profile from up to 100 recent successful logins recorded with no risk signals. The direct profile-deviation term measures device and network familiarity; the SVM learns UTC login-hour, weekday, and interval patterns to reduce overlap between weighted components. The default minimum is 20 trusted samples; before that, model status is unavailable and the login path falls back to deterministic rules. The model output is shown as a coarse 0 or 100 anomaly score, not an account-takeover probability.
+
+The default final score is `70% rules + 20% profile deviation + 10% model anomaly`, with configurable weights normalized by the backend and a final 0–100 clamp. The API provides a separate four-way category, evidence-quality label, explanations, and recommended action. In shadow mode, ML evidence changes the assessment score but not the login action. Deterministic high-risk rules and token replay retain their existing protections; optional ML-assisted containment is off by default and requires strong rule evidence. No real-world accuracy is claimed because there is no trustworthy labelled attack dataset. See [risk workflow](docs/03-ato-workflow.md) and [API configuration](docs/05-api-design.md).
 
 - New `X-Device-Id` identifier: +20
-- Previously unseen location value: +20. The value comes from the `X-Simulated-Location` request header; the application does not perform geo-IP lookup.
 - Three or more accumulated failed logins: +20
 - Password changed within the previous 10 minutes: +30
 - Three or more existing active sessions: +25
 - Session token reused from a different device or IP within 10 minutes: +50
+- Device/network familiarity deviation: contributes to the separate weighted profile score. `BEHAVIORAL_ANOMALY` is an advisory model signal, not an extra rule-point bonus.
 
-Scores below 30 are LOW, 30–59 MEDIUM, and 60 or higher HIGH. LOW logins proceed. MEDIUM logins proceed with `stepUpRequired` flagged in the response; no challenge is enforced. HIGH logins are blocked and trigger account containment. A token-replay detection also revokes the affected session and contains the account. There is a limitation in the current replay flow: session resolution updates `lastSeen` before the replay detector checks the 10-minute window, effectively measuring from the current request. A device/IP mismatch can therefore be treated as replay even when the previous use was older than 10 minutes. The existing unit tests do not verify this integrated call order; do not rely on the 10-minute window until it is corrected.
+Scores below 30 are LOW, 30-59 MEDIUM, and 60 or higher HIGH. LOW logins proceed. MEDIUM logins proceed with stepUpRequired flagged in the response; no challenge is enforced. A deterministic rule subtotal of 60 or higher blocks login and triggers containment. A HIGH assessment caused by weighted ML/profile evidence alone does not block login in default shadow mode. Token replay follows its separate deterministic revoke-and-contain path. The replay check runs before session activity time and device/IP context are updated.
+
+Every assessment explanation includes the rule subtotal, profile familiarity observations, temporal model status/output, approximate weighted contributions, and the evidence source. Raw device identifiers, IP addresses, and model thresholds are not included in the user-facing explanation.
 
 The security-event types recorded by the application are `LOGIN_SUCCESS`, `LOGIN_FAILURE`, `SESSION_CREATED`, `SESSION_REVOKED`, `PASSWORD_CHANGED`, `RECOVERY_STARTED`, `RECOVERY_FAILED`, `RECOVERY_COMPLETED`, `ATO_DETECTED`, `ACCOUNT_CONTAINED`, and `TOKEN_REPLAY`. `GET /api/security-events` is scoped to the caller’s tenant and supports `userId`, `eventType`, `severity`, `from`, and `to` filters, plus pagination (`page` defaults to 0; `size` defaults to 25 and is capped at 100). The Audit Logs page displays these security events; it is not backed by a separate audit-log table.
 
@@ -38,7 +42,7 @@ Request logging records the method, request path, response status, and duration.
 
 Incidents are database-backed. Allowed lifecycle transitions are `OPEN → INVESTIGATING`, `OPEN → CONTAINED`, `INVESTIGATING → CONTAINED`, `CONTAINED → RECOVERED`, and `RECOVERED → CLOSED`. High-risk login and token-replay detection automatically revoke active sessions, set the account to `CONTAINED`, record security events, and open or update an incident. Recovery completion moves contained incidents for that account to `RECOVERED`.
 
-The incident endpoint `POST /api/incidents/{id}/contain` changes the **incident status**; it does not manually contain the account. There is no API to manually contain or release an account. The Containment page’s action buttons are sample controls and do not perform containment.
+The incident endpoint `POST /api/incidents/{id}/contain` changes the **incident status**. Tenant/security admins can also manually contain an active same-tenant account through `POST /api/containment/users/{userId}`; the endpoint locks the account, revokes active sessions, records a security event, and opens or updates the incident. There is no manual account-release endpoint.
 
 Self-service recovery uses a six-digit code tied to a UUID recovery-request ID. The code is stored as a SHA-256 hash, expires after 15 minutes, and five incorrect verification attempts fail that request and record a recovery-abuse incident. The five-attempt limit is per request; starting a newer request expires an older pending request, and no request-rate limiter is configured. Verification is idempotent after success; a completed request cannot be completed again. Completion requires a verified, unexpired request and a new password of at least eight characters. It activates the account, clears its failed-login count, revokes all existing sessions, updates contained incidents, records the recovery event, and creates a new session. Recovery history is restricted to tenant/security admins and the caller’s tenant.
 
@@ -46,7 +50,7 @@ No email or SMS delivery provider or recovery-request rate limiter is configured
 
 ## Frontend coverage
 
-The login and registration forms call the backend. The main Users, Sessions, Risk Detection, Incidents, Recovery, and Audit Logs pages also load backend data. The self-service forgot-password flow uses the recovery API. On the account detail page, the profile and latest risk assessment are live, but its login-history section **and embedded Active sessions panel** are sample data. Dashboard content, including its metrics, and the Containment page are visual examples; the decorative panels on the login and registration pages are static as well.
+The login and registration forms call the backend. The Users, Sessions, Risk Detection, Incidents, Containment, Recovery, and Audit Logs pages load backend data. The dashboard metrics, recent events, risk overview, and incident list are loaded from tenant-scoped APIs; assessment totals follow the caller’s authorized assessment history. The Containment page lists accounts and incidents in the caller’s tenant and offers a role-checked manual containment action. The Risk Detection page shows assessment history, model/profile detail for authorized admins, and a score trend from recorded assessments. The self-service forgot-password flow uses the recovery API. On account detail, the profile and latest risk assessment are live; login history and the embedded Active sessions panel remain sample placeholders. The login page’s left panel is explanatory content, not a live event feed; the registration page’s left visual is illustrative.
 
 ## Requirements
 
@@ -105,9 +109,9 @@ Authenticated requests use `Authorization: Bearer <sessionToken>`. The route lis
 |---|---|
 | Health | `GET /api/health` |
 | Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `GET /api/auth/me`, `PUT /api/auth/password` |
-| Tenant and users | `GET /api/tenants/me`; `GET/POST /api/users`, `GET/PUT/DELETE /api/users/{id}` |
+| Tenant and users | `GET /api/tenants/me`; `GET/POST /api/users`, `GET/PUT/DELETE /api/users/{id}`; `POST /api/containment/users/{userId}` |
 | Sessions | `GET /api/sessions`, `DELETE /api/sessions/{id}`, `DELETE /api/sessions` |
-| Risk and security events | `GET /api/risk-assessments`, `GET /api/security-events` |
+| Risk and security events | `GET /api/risk-assessments`, `GET /api/risk-assessments/{id}`, `GET /api/risk-intelligence/model-health`, `GET /api/risk-intelligence/users/{userId}/profile`, `GET /api/security-events` |
 | Incidents | `GET /api/incidents`, `GET /api/incidents/{id}`, `POST /api/incidents/{id}/investigate`, `POST /api/incidents/{id}/contain`, `POST /api/incidents/{id}/recover`, `POST /api/incidents/{id}/close` |
 | Recovery | `POST /api/recovery/request`, `GET /api/recovery/{id}/status`, `POST /api/recovery/{id}/verify`, `POST /api/recovery/{id}/complete`, `GET /api/recovery/admin?userId=...` |
 
@@ -132,9 +136,9 @@ Run the backend unit and controller test suite from `backend/`:
 mvn test
 ```
 
-The latest recorded Surefire reports are from October 29, 2026: 87 tests, 0 failures, 0 errors, and 0 skipped. That run used Java 24.0.2 with the project’s Java 17 compilation target. It did not verify startup against MySQL or the browser workflow.
+On December 6, 2026, the complete Maven suite passed 102 tests with no failures, errors, or skips. The build targets Java 17 and ran on Java 24; the test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. No MySQL integration run or browser workflow has verified the latest changes, so schema update and UI/API behavior still need local checks. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
 
-With the backend running, call `curl http://localhost:8080/api/health` or run `tests/health-check.sh`. On Windows, use Git Bash for the script or run `curl.exe http://localhost:8080/api/health`. The Postman collection and **ATO Local** environment are in `tests/postman/`; import both and select that environment. The collection covers health, authentication, users/tenant isolation, sessions, security events, and risk assessments; it does not cover the later incident or recovery routes.
+With the backend running, call `curl http://localhost:8080/api/health` or run `tests/health-check.sh`. On Windows, use Git Bash for the script or run `curl.exe http://localhost:8080/api/health`. The Postman collection and **ATO Local** environment are in `tests/postman/`; import both and select that environment. The collection covers health, authentication, users/tenant isolation, sessions, security events, and risk assessments; it does not cover every incident, recovery, or risk-intelligence route.
 
 To check tenant isolation manually, log in as a user in one tenant, use the returned session token with `GET /api/users`, then request a user ID from another tenant. That cross-tenant lookup should return 404. Automated service and controller tests cover tenant isolation, including ignoring a client-supplied `tenantId` query parameter.
 
@@ -146,5 +150,5 @@ Application logs go to the console and `backend/logs/ato-containment.log` when t
 - `frontend/` — HTML, CSS, and JavaScript interface
 - `database/` — local database initialization and draft schema
 - `docs/` — architecture, workflow, database, API, and threat documentation
-- `tests/` — health check and Postman collection
+- `tests/` — health check, Postman collection, and score evaluation script (requires trusted labels)
 - `terraform/` — reserved; no AWS resources are defined or deployed

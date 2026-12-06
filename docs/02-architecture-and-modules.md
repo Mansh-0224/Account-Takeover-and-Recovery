@@ -1,111 +1,34 @@
-# 02. System Architecture and Modules
+# Architecture and Modules
 
-This document records the target design. The current local implementation differs in several areas: bearer tokens are opaque random values stored as hashes in a MySQL-backed session table (not JWTs); there is no refresh-token rotation, email provider, step-up challenge, or separate audit-log table. Current routes and implemented behavior are listed in [05-api-design.md](05-api-design.md). The AWS table below is a mapping proposal only; no AWS infrastructure is configured.
-
-## 1. Architecture
+The application is a single Spring Boot service with a plain HTML/CSS/JavaScript client and a MySQL database. The current implementation is described below; this document does not describe the unimplemented AWS design.
 
 ```mermaid
-flowchart TB
-    subgraph Actors["Actors"]
-        U["SaaS User"]
-        TA["Tenant Admin"]
-        SA["Security Admin"]
-        AT["Attacker simulator (dev only)"]
-    end
-
-    FE["Frontend: HTML / CSS / JavaScript"]
-
-    subgraph Backend["Spring Boot backend"]
-        F["Filters: request logging, JWT authentication, tenant context"]
-        C["Controllers (REST)"]
-        S["Services: auth, session, risk, replay, incident, containment, recovery, audit"]
-        R["Repositories (Spring Data JPA)"]
-        F --> C --> S --> R
-    end
-
-    DB[("MySQL")]
-
-    U --> FE
-    TA --> FE
-    SA --> FE
-    FE -->|"REST / JSON"| F
-    AT -->|"REST / JSON"| F
-    R --> DB
+flowchart LR
+    Browser[HTML / CSS / JavaScript] -->|REST JSON with opaque bearer token| API[Spring Boot controllers]
+    API --> Services[Authentication, risk, session, incident, containment, recovery]
+    Services --> Repos[Spring Data JPA repositories]
+    Repos --> DB[(MySQL)]
+    Risk[Rule scorer + Tribuo one-class SVM] --> Services
 ```
 
-**Layers**
+## Request and tenant handling
 
-| Layer | Responsibility | Rule |
-|---|---|---|
-| Filter | Log requests, validate JWT, set the current tenant | Never trusts a tenant id from the request body |
-| Controller | HTTP in/out, input validation | No business logic |
-| Service | Business rules, transactions | Only place that calls repositories |
-| Repository | Database access | Every query is scoped by `tenant_id` |
-| Model | JPA entities and DTOs | Entities are never returned directly in JSON |
+`CurrentSessionResolver` hashes and resolves the bearer token to an active database session. It supplies the user, tenant, role, and session identifiers to controllers. Tenant identifiers are taken from this server-resolved session, never trusted from request data. Repositories and resource lookups used by the API apply tenant filters.
 
-## 2. Module pipeline
+Passwords use BCrypt. Session tokens are random opaque values returned once at login; only their SHA-256 hashes are stored. There is no JWT authentication, refresh-token rotation, Spring Security filter chain, or separate audit-log table.
 
-```mermaid
-flowchart TD
-    A["1. Authentication"] --> B["2. Session Management"]
-    B --> C["3. Risk / ATO Detection"]
-    C --> D["4. Token Replay Detection"]
-    D --> E["5. Incident Management"]
-    E --> F["6. Account Containment"]
-    F --> G["7. Account Recovery"]
-    H["8. Tenant Isolation (applies to every module)"] -.-> A
-    I["9. Security Logging (every module writes to it)"] -.-> E
-```
+## Risk intelligence
 
-## 3. Module list
+`RiskEngine` combines existing deterministic login rules with a per-tenant/per-user profile. `BehavioralAnomalyModel` builds a rolling window of up to 100 clean successful login events and trains a Tribuo 4.3.2 one-class SVM locally. Its numeric features represent UTC hour and weekday cycles and the interval since the preceding clean login. A separate profile-deviation component measures device and network frequency. It trains only on `LOGIN_SUCCESS` events with `INFO` severity and the exact no-risk success description; failed, suspicious, blocked, and unverified events do not enter the trusted profile.
 
-| # | Module | What it does | Java package | Main tables |
-|---|---|---|---|---|
-| 1 | Authentication | Register users, log in, BCrypt password hashing, issue JWT access tokens | `security`, `controller` | `users` |
-| 2 | Session Management | One session per login, refresh-token rotation, list/revoke sessions | `security`, `service` | `sessions`, `refresh_tokens` |
-| 3 | Risk / ATO Detection | Collect signals at login, compute score 0-100, decide allow / step-up / deny | `risk` | `login_events`, `risk_assessments`, `known_devices` |
-| 4 | Token Replay Detection | Detect reuse of an already-used refresh token; detect session/device mismatch | `risk` | `refresh_tokens`, `sessions` |
-| 5 | Incident Management | Open, update, timeline and close incidents | `incident` | `incidents` |
-| 6 | Account Containment | Lock account, revoke sessions, force password reset; reversible | `incident` | `containment_actions`, `users`, `sessions` |
-| 7 | Account Recovery | Verify the real owner, set a new password, restore the account | `recovery` | `recovery_requests`, `step_up_challenges` |
-| 8 | Tenant Isolation | Make sure tenants cannot see each other's data | `security`, `repository` | `tenant_id` on all tables |
-| 9 | Security Logging | Append-only audit trail plus request logging | `logging` | `audit_logs` |
+The weighted score defaults to 70% deterministic rule score, 20% profile deviation, and 10% model anomaly score. Weights are configurable and normalized to sum to one. The rule component is capped at 100 and the final score is clamped to 0–100. The SVM output is mapped to a coarse 0/100 anomaly indicator; it is not a calibrated probability. The default minimum is 20 clean samples, the profile window is 100, shadow mode is enabled, and ML-only containment is disabled. Existing replay handling remains deterministic. The model is retrained from the rolling history at assessment time; it does not persist a trained model artifact.
 
-Supporting code: `config` (CORS, later security config), `exception` (JSON error handling), `model` (entities/DTOs).
+The system does not use raw IPs as geographic locations. The current project has no configured trusted geolocation source or reliable stored country history. No ASN, VPN, or proxy intelligence is available. Supervised classification is not enabled because no trustworthy labelled account-takeover dataset is present.
 
-## 4. Token design
+## Data and schema changes
 
-| Token | Format | Lifetime | Stored | Purpose |
-|---|---|---|---|---|
-| Access token | JWT with claims `sub` (user id), `tenant_id`, `role`, `sid` (session id), `jti` | 15 min | Not stored | Authenticates API calls |
-| Refresh token | Random 256-bit string | 7 days, single use (rotated on every refresh) | SHA-256 hash only | Gets a new access token |
-| Step-up OTP | 6 digits | 10 min, 3 attempts | Hash only | Extra check for suspicious logins |
-| Recovery token | Random 256-bit string or OTP | 15 min, single use | Hash only | Proves ownership during recovery |
+Risk assessment records retain the existing tenant and user IDs, score, risk level, signals, trigger, and decision. Additive fields record rule score, behavioral deviation, category, evidence quality, model version, explanation, and recommendation. Hibernate `ddl-auto=update` creates or adds entity columns at application startup; the repository does not yet use a migration tool. Do not point this development configuration at a production database.
 
-**Why containment works:** on every request the backend checks that the session in `sid` is still `ACTIVE`.
-Revoking sessions therefore cuts off an attacker at once, even if their 15-minute JWT has not expired.
+## AWS status
 
-**Replay detection:** every refresh token is used once. If a token that was already used is presented again,
-someone else has a copy. That is a strong theft signal (see `03-ato-workflow.md`).
-
-## 5. Cross-cutting concerns
-
-- **Tenant isolation:** the tenant id is read from the JWT into a `TenantContext`; all repository methods take it
-  as a parameter. A resource from another tenant returns `404`, not `403`, so IDs cannot be probed.
-- **Two kinds of logs:** *application logs* (console/file, for developers, no secrets) and the *audit log*
-  (database table, for security events, append-only).
-- **Configuration:** everything environment-specific comes from `application.properties` or environment variables.
-  Secrets (DB password, JWT signing key) are never committed.
-- **Errors:** all failures use the JSON format of `ErrorResponse`; login errors are deliberately generic.
-
-## 6. Future AWS mapping (not built now)
-
-| Local | AWS |
-|---|---|
-| Spring Boot jar | ECS Fargate (or Elastic Beanstalk / EC2) |
-| MySQL | Amazon RDS for MySQL |
-| Static frontend | S3 + CloudFront |
-| `notifications` table | Amazon SES |
-| Log files | CloudWatch Logs |
-| `.env` / properties secrets | AWS Secrets Manager / SSM Parameter Store |
-| Manual setup | Terraform in `terraform/` |
+AWS deployment, automated EBS snapshot recovery, and AWS infrastructure are not implemented. `terraform/` does not define deployable resources.

@@ -53,21 +53,22 @@
 <div id="risk-detection-root" class="mt-lg"></div>
 
 <div class="card mt-lg">
-  <div class="card-header"><h2>Signal reference</h2><span class="hint">How Aegis scores a login (matches risk/RiskEngine.java)</span></div>
+  <div class="card-header"><h2>Risk inputs</h2><span class="hint">Current deterministic signals and model context</span></div>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Signal</th><th>Points</th><th>What it means</th></tr></thead>
       <tbody>
-        <tr><td class="cell-primary">New device</td><td class="mono">+20</td><td class="cell-muted">Login from a device never seen on this account before.</td></tr>
-        <tr><td class="cell-primary">Unusual location</td><td class="mono">+20</td><td class="cell-muted">Login from a location not seen before for this account.</td></tr>
-        <tr><td class="cell-primary">Multiple failed logins</td><td class="mono">+20</td><td class="cell-muted">3 or more failed sign-in attempts recorded before this one succeeded.</td></tr>
-        <tr><td class="cell-primary">Password changed</td><td class="mono">+30</td><td class="cell-muted">Password was changed within the last 10 minutes, shortly before this login.</td></tr>
-        <tr><td class="cell-primary">Suspicious session</td><td class="mono">+25</td><td class="cell-muted">3 or more other sessions were already active for this account.</td></tr>
-        <tr><td class="cell-primary">Token replay</td><td class="mono">+50</td><td class="cell-muted">The same session was used from a different device/IP shortly after being seen elsewhere.</td></tr>
+        <tr><td class="cell-primary">New device</td><td class="mono">20 rule points</td><td class="cell-muted">A device ID not seen in a previous session. Device IDs are client supplied.</td></tr>
+        <tr><td class="cell-primary">Multiple failed logins</td><td class="mono">20 rule points</td><td class="cell-muted">3 or more accumulated failed sign-in attempts before this successful login.</td></tr>
+        <tr><td class="cell-primary">Recent password change</td><td class="mono">30 rule points</td><td class="cell-muted">Password changed within the previous 10 minutes.</td></tr>
+        <tr><td class="cell-primary">Many active sessions</td><td class="mono">25 rule points</td><td class="cell-muted">3 or more active sessions already exist for the account.</td></tr>
+        <tr><td class="cell-primary">Token replay</td><td class="mono">50 rule points</td><td class="cell-muted">A session token is reused from another device or IP within 10 minutes; deterministic replay controls revoke and contain.</td></tr>
+        <tr><td class="cell-primary">Behavior profile</td><td class="mono">20% final score</td><td class="cell-muted">Per-account device/network frequency and UTC login-time deviation from clean login history.</td></tr>
+        <tr><td class="cell-primary">One-class SVM</td><td class="mono">10% final score</td><td class="cell-muted">Local anomaly signal from UTC login-time and interval patterns. Its score is not an account-takeover probability.</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="hint" style="margin-top:.8rem;">Thresholds: LOW 0–29 · MEDIUM 30–59 · HIGH 60+. MEDIUM allows the login through but flags it (no real step-up verification exists yet). HIGH blocks the login and contains the account.</p>
+  <p class="hint" style="margin-top:.8rem;">Default final-score weights: rules 70%, behavioral deviation 20%, ML anomaly 10%; each configured component is normalized and the final score is clamped to 0–100. Existing levels: LOW below 30, MEDIUM 30–59, HIGH 60+. Categories are LEGITIMATE, SUSPICIOUS, HIGH_RISK, and LIKELY_ACCOUNT_TAKEOVER. Default shadow mode keeps ML evidence from changing login actions. Medium-risk logins are allowed; no step-up challenge is implemented. IP addresses are not treated as verified locations.</p>
 </div>
 
 </main>

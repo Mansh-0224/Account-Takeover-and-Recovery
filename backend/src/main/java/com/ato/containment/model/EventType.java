@@ -11,10 +11,8 @@ public enum EventType {
     SESSION_REVOKED,
     PASSWORD_CHANGED,
 
-    // Account-recovery module is not built yet (no identity verification,
-    // OTP, or credential-reset flow exists). These three values exist so the
-    // event schema/API already supports them; nothing in this codebase
-    // currently produces them.
+    // Produced by the self-service recovery flow. The code is local-only and
+    // is not delivered by an email or SMS provider.
     RECOVERY_STARTED,
     RECOVERY_FAILED,
     RECOVERY_COMPLETED,

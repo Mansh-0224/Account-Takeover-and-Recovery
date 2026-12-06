@@ -10,6 +10,7 @@ import com.ato.containment.model.User;
 import com.ato.containment.model.UserStatus;
 import com.ato.containment.repository.RiskAssessmentRepository;
 import com.ato.containment.repository.SessionRepository;
+import com.ato.containment.repository.SecurityEventRepository;
 import com.ato.containment.repository.UserRepository;
 import com.ato.containment.service.SecurityEventService;
 import com.ato.containment.service.SessionService;
@@ -40,6 +41,8 @@ class TokenReplayDetectorTest {
     @Mock
     private SessionRepository sessionRepository;
     @Mock
+    private SecurityEventRepository securityEventRepository;
+    @Mock
     private SecurityEventService securityEventService;
     @Mock
     private RiskAssessmentRepository riskAssessmentRepository;
@@ -53,7 +56,8 @@ class TokenReplayDetectorTest {
 
     @BeforeEach
     void setUp() {
-        RiskEngine riskEngine = new RiskEngine(sessionRepository);
+        RiskEngine riskEngine = new RiskEngine(sessionRepository,
+                new BehavioralAnomalyModel(securityEventRepository, true, 5, 0.75));
         SessionService sessionService = new SessionService(sessionRepository, securityEventService);
         ContainmentService containmentService = new ContainmentService(userRepository, sessionService, securityEventService, incidentService);
         detector = new TokenReplayDetector(sessionService, securityEventService, riskEngine, riskAssessmentRepository, containmentService);

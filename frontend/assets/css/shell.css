@@ -1,9 +1,4 @@
-/* ============================================================
-   Aegis prototype — shared styles for all dashboard pages
-   This is a STATIC prototype: plain HTML + this CSS, no JavaScript
-   logic. Buttons are just styled <button>/<a> tags for looks —
-   they don't do anything. Links between pages are normal <a href>.
-   ============================================================ */
+/* Shared styles for the account security dashboard pages. */
 
 :root{
   --canvas:#0A0E17;

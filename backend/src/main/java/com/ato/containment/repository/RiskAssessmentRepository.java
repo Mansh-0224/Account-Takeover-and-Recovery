@@ -10,4 +10,6 @@ public interface RiskAssessmentRepository extends JpaRepository<RiskAssessment, 
     List<RiskAssessment> findByTenantIdAndUserIdOrderByCreatedAtDesc(String tenantId, String userId);
 
     List<RiskAssessment> findByTenantIdOrderByCreatedAtDesc(String tenantId);
+
+    java.util.Optional<RiskAssessment> findByIdAndTenantId(String id, String tenantId);
 }

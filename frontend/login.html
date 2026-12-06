@@ -24,13 +24,13 @@
       <p>Aegis watches every login for signs of account takeover, isolates compromised accounts, and walks the real owner back in safely.</p>
 
       <div class="auth-feed">
-        <div class="auth-feed-item">✅ chinedu.o@loopline.app — login verified, London</div>
-        <div class="auth-feed-item">⚠️ priya.nair@northwind.io — impossible travel detected</div>
-        <div class="auth-feed-item">⚠️ INC-1042 opened — account auto-contained</div>
+        <div class="auth-feed-item">Login evidence — device and network history</div>
+        <div class="auth-feed-item">Behavior profile — local and account-specific</div>
+        <div class="auth-feed-item">Response — deterministic rules with explainable risk scoring</div>
       </div>
     </div>
 
-    <p class="auth-visual-foot">Static prototype · sample screens for demonstration only</p>
+    <p class="auth-visual-foot">Risk outcomes use tenant-scoped login history and configured rules.</p>
   </section>
 
   <!-- Right side: the actual "form" (nothing is submitted, this is just layout) -->
@@ -50,14 +50,14 @@
       <form id="login-form">
         <div class="field">
           <label for="email">Work email</label>
-          <input class="input" type="email" id="email" placeholder="you@company.com" value="security.admin@aegis.dev" required>
+          <input class="input" type="email" id="email" placeholder="you@company.com" required>
         </div>
         <div class="field">
           <div class="field-row-between">
             <label for="password">Password</label>
             <a href="forgot-password.html" class="link-sm">Forgot password?</a>
           </div>
-          <input class="input" type="password" id="password" placeholder="••••••••••" value="demo1234" required>
+          <input class="input" type="password" id="password" placeholder="••••••••••" required>
         </div>
 
         <button type="submit" id="login-submit" class="btn btn-primary auth-submit">Sign in</button>

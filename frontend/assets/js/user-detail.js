@@ -70,12 +70,13 @@ document.addEventListener("DOMContentLoaded", async () => {
             <div>
               <div class="risk-ring-value" style="color:${color}">${latest.riskLevel}</div>
               <div class="risk-ring-label">Decision: ${latest.decision} · triggered by ${latest.triggerType}</div>
+              <div class="risk-ring-label">Behavior model: ${latest.behavioralModelReady ? latest.behavioralAnomalyScore + "/100" : "learning baseline"}</div>
             </div>
           </div>`;
 
         signalsHint.textContent = latest.signals.length + " triggered";
         signalsBody.innerHTML = latest.signals.length
-            ? latest.signals.map(s => `<div class="signal-chip"><div><div class="signal-title">${signalLabelDetail(s)}</div></div><div class="signal-points">+${signalPointsDetail(s)}</div></div>`).join("")
+            ? latest.signals.map(s => `<div class="signal-chip"><div><div class="signal-title">${signalLabelDetail(s)}</div></div><div class="signal-points">${signalPointsDetail(s)}</div></div>`).join("")
             : '<p class="hint">No signals triggered for the most recent assessment.</p>';
     }
 
@@ -121,8 +122,12 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 function signalLabelDetail(name) {
+    if (name === "UNUSUAL_LOCATION") return "Legacy location signal (not generated)";
     return name.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 }
 function signalPointsDetail(name) {
-    return { NEW_DEVICE: 20, UNUSUAL_LOCATION: 20, MULTIPLE_FAILED_LOGINS: 20, PASSWORD_CHANGED: 30, SUSPICIOUS_SESSION: 25, TOKEN_REPLAY: 50 }[name] || "?";
+    const points = { NEW_DEVICE: 20, MULTIPLE_FAILED_LOGINS: 20, PASSWORD_CHANGED: 30,
+        SUSPICIOUS_SESSION: 25, TOKEN_REPLAY: 50, BEHAVIORAL_ANOMALY: "advisory" };
+    if (points[name] === undefined) return "legacy; not scored";
+    return typeof points[name] === "number" ? `+${points[name]} rule points` : points[name];
 }

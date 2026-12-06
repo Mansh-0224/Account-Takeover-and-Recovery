@@ -111,6 +111,15 @@ public class AuthService {
         assessment.setUserId(user.getId());
         assessment.setScore(risk.score());
         assessment.setRiskLevel(risk.level());
+        assessment.setBehavioralAnomalyScore(risk.behavioralAnomalyScore());
+        assessment.setBehavioralModelReady(risk.behavioralModelReady());
+        assessment.setRuleBasedScore(risk.ruleBasedScore());
+        assessment.setBehavioralDeviationScore(risk.behavioralDeviationScore());
+        assessment.setRiskCategory(risk.riskCategory());
+        assessment.setEvidenceQuality(risk.evidenceQuality());
+        assessment.setModelVersion(risk.modelVersion());
+        assessment.setExplanation(risk.explanation());
+        assessment.setRecommendedAction(risk.recommendedAction());
         assessment.setSignals(List.copyOf(risk.signals()));
         assessment.setTriggerType(RiskTriggerType.LOGIN);
         assessment.setDecision(risk.decision());

@@ -1,75 +1,30 @@
-# 04. Basic Database Design
+# Database Design
 
-MySQL. The full draft DDL is in [`database/schema_draft.sql`](../database/schema_draft.sql). The application currently creates or updates JPA tables with Hibernate; the draft DDL is not the schema used at startup. Database migrations have not been added.
+The application uses MySQL with Spring Data JPA and Hibernate. `database/init.sql` creates only the local database and development user. Hibernate creates or updates the entity tables using `spring.jpa.hibernate.ddl-auto=update`. `database/schema_draft.sql` is a separate design draft and is not executed by the application. There is no migration framework yet.
 
-## 1. ER diagram
+## Implemented tables
 
-```mermaid
-erDiagram
-    TENANTS ||--|| TENANT_SECURITY_SETTINGS : "has"
-    TENANTS ||--o{ USERS : "has"
-    USERS ||--o{ KNOWN_DEVICES : "uses"
-    USERS ||--o{ SESSIONS : "opens"
-    SESSIONS ||--o{ REFRESH_TOKENS : "holds"
-    USERS ||--o{ LOGIN_EVENTS : "generates"
-    LOGIN_EVENTS ||--o| RISK_ASSESSMENTS : "scored by"
-    RISK_ASSESSMENTS ||--o| STEP_UP_CHALLENGES : "may require"
-    USERS ||--o{ INCIDENTS : "subject of"
-    INCIDENTS ||--o{ CONTAINMENT_ACTIONS : "triggers"
-    INCIDENTS ||--o{ RECOVERY_REQUESTS : "resolved by"
-    USERS ||--o{ RECOVERY_REQUESTS : "requests"
-    TENANTS ||--o{ AUDIT_LOGS : "records"
-    USERS ||--o{ NOTIFICATIONS : "receives"
-```
+| Table | Current purpose |
+|---|---|
+| `tenants` | SaaS tenant and platform tenant records |
+| `roles` | `USER`, `TENANT_ADMIN`, and `SECURITY_ADMIN` role records |
+| `users` | Tenant-linked accounts, BCrypt password hash, status, failed-login count, password-change time |
+| `sessions` | Tenant and user ownership, SHA-256 token hash, device/network context, expiry and revocation data |
+| `security_events` | Tenant-scoped authentication, session, recovery, risk, replay, and containment events |
+| `risk_assessments` | Risk score, rule and behavior components, category, event signals, decision, model version and explanation |
+| `incidents` | Account security incidents and lifecycle status |
+| `recovery_requests` | Hashed one-time verification code, expiry, attempts, and recovery state |
 
-## 2. Tables
+The tables do not currently include a dedicated login-event store, known-device registry, geolocation history, model registry, tenant ML settings table, supervised labels, or separate audit-log table. The model uses trusted `LOGIN_SUCCESS` rows in `security_events` as its rolling account history.
 
-| Table | Purpose | Key columns |
-|---|---|---|
-| `tenants` | One row per customer SaaS company (plus a `platform` tenant for security admins) | `id`, `name`, `slug`, `status` |
-| `tenant_security_settings` | Per-tenant thresholds and limits | `suspicious_threshold`, `high_risk_threshold`, `max_failed_logins`, `recovery_token_ttl_minutes` |
-| `users` | Accounts | `tenant_id`, `email`, `password_hash`, `role`, `status`, `failed_login_count` |
-| `known_devices` | Devices previously seen for a user (hashed) | `user_id`, `device_hash`, `first_seen_at`, `trusted` |
-| `sessions` | One per successful login | `user_id`, `device_hash`, `ip_address`, `country`, `status`, `expires_at`, `revoked_reason` |
-| `refresh_tokens` | Rotating refresh tokens (hash only) | `session_id`, `token_hash`, `parent_token_id`, `used_at`, `expires_at` |
-| `login_events` | Every login attempt, successful or not; the history for risk rules | `email_attempted`, `success`, `ip_address`, `country`, `device_hash`, `failure_reason` |
-| `risk_assessments` | Result of scoring, with explanation | `score`, `risk_level`, `signals` (JSON), `decision` |
-| `step_up_challenges` | Pending OTP checks for suspicious logins | `risk_assessment_id`, `otp_hash`, `attempts`, `status`, `expires_at` |
-| `incidents` | Security incidents | `user_id`, `incident_type`, `severity`, `status`, `risk_score`, timestamps |
-| `containment_actions` | What was done to contain, and whether it was reverted | `incident_id`, `action_type`, `performed_by_type`, `reverted_at` |
-| `recovery_requests` | Account recovery attempts | `user_id`, `incident_id`, `method`, `token_hash`, `status`, `failed_attempts`, `expires_at` |
-| `audit_logs` | Append-only security trail | `tenant_id`, `actor_type`, `action`, `target_id`, `incident_id`, `details` (JSON) |
-| `notifications` | Simulated outgoing email (dev outbox) | `user_id`, `purpose`, `subject`, `body` |
+## Risk assessment changes
 
-## 3. Design rules
+The current entity adds nullable or defaulted assessment detail columns for rule score, profile deviation score, risk category, evidence quality, model version, explanation, and recommended action. Existing assessment rows are retained; application startup may add the corresponding columns through Hibernate schema update. No destructive migration is defined or run by this project.
 
-1. **Tenant isolation:** every table except `tenants` has `tenant_id`. Tables that point to a user use a
-   composite foreign key `(tenant_id, user_id) -> users (tenant_id, id)`, so the database itself refuses a row
-   that mixes tenants.
-2. **UUID primary keys** (except `audit_logs`, which uses an auto-increment column) so ids cannot be guessed or counted.
-3. **No secrets stored:** passwords use BCrypt; refresh tokens, OTPs and recovery tokens are stored as hashes.
-4. **Enums are `VARCHAR` with `CHECK` constraints** (MySQL 8.0.16+), which maps more predictably to JPA than a native `ENUM` column.
-5. **Timestamps** are `TIMESTAMP` (UTC), since MySQL's `TIMESTAMP`/`DATETIME` types have no built-in offset —
-   the application is responsible for always writing and reading UTC.
-6. **Emails** are stored lower-case and are unique per tenant, not globally.
-7. **Audit log is append-only:** the application role should get `INSERT` and `SELECT` only on `audit_logs`
-   (enforce this by restricting database privileges when a limited application database role is configured).
-8. **Indexes** cover the common lookups: user + time for `login_events`, tenant + status for `incidents`,
-   user + status for `sessions`, tenant + time for `audit_logs`.
+Assessment reads use tenant and user filters, backed by indexes on `(tenant_id, user_id, created_at)` and `(tenant_id, created_at)`. Admin roles can inspect tenant assessment history and same-tenant behavioral profile summaries. Ordinary users can read only their own assessments. Explanations do not include raw bearer tokens, password data, or full device/network values.
 
-## 4. Current implementation status
+## Isolation and retention notes
 
-JPA entities currently cover tenants, roles, users, sessions, security events, risk assessments, incidents, and recovery requests. `database/init.sql` creates the local database and user; Hibernate manages application tables. The following design areas remain without corresponding JPA implementation: per-tenant settings, known devices, refresh tokens, login-event history, step-up challenges, containment-action records, notifications, and a separate audit-log table.
+The application derives the tenant from the authenticated session and uses tenant-scoped repository methods for cross-user resources. Global email uniqueness is enforced by the current user entity. Session and security-event rows store IP and device identifiers for security operations; retention and IP anonymization policies have not been implemented.
 
-Two deliberate differences from this draft are:
-
-- **A separate `roles` table**, rather than a plain `role VARCHAR` column with a `CHECK` constraint. The
-  role's name doubles as its primary key (`USER`, `TENANT_ADMIN`, `SECURITY_ADMIN`), which is a small, real
-  lookup table instead of an inline enum — closer to normal form, and it's what "implement a Role entity" asked
-  for directly.
-- **Email is unique globally, not per-tenant** (draft rule 6 said per-tenant). Login only knows an email and a
-  password up front — it hasn't been told which tenant to look inside yet — so a globally unique email lets
-  it find the right user (and, from there, their tenant) in one lookup. Per-tenant uniqueness would need a
-  tenant selector on the login screen; deferred for now.
-
-Security events are stored in `security_events`; there is no independent audit-log table. Device/IP history is stored on sessions and security events rather than in a `known_devices` table.
+The sample database credentials in `database/init.sql` and Hibernate `ddl-auto=update` are for local development. Use a controlled, reviewed migration process and least-privilege database account before production use.

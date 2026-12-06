@@ -10,6 +10,7 @@ import com.ato.containment.model.User;
 import com.ato.containment.model.UserStatus;
 import com.ato.containment.repository.RiskAssessmentRepository;
 import com.ato.containment.repository.SessionRepository;
+import com.ato.containment.repository.SecurityEventRepository;
 import com.ato.containment.repository.UserRepository;
 import com.ato.containment.risk.RiskEngine;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,8 @@ class AuthServiceTest {
     @Mock
     private SessionRepository sessionRepository; // backs the real RiskEngine instance below
     @Mock
+    private SecurityEventRepository securityEventRepository;
+    @Mock
     private RiskAssessmentRepository riskAssessmentRepository;
     @Mock
     private SecurityEventService securityEventService;
@@ -62,7 +65,8 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        riskEngine = new RiskEngine(sessionRepository);
+        riskEngine = new RiskEngine(sessionRepository,
+                new com.ato.containment.risk.BehavioralAnomalyModel(securityEventRepository, true, 5, 0.75));
         authService = new AuthService(userRepository, riskEngine, riskAssessmentRepository, securityEventService, containmentService);
 
         Tenant tenant = new Tenant("Tenant A", "tenant-a");
@@ -78,7 +82,6 @@ class AuthServiceTest {
 
     private void stubCleanHistory(String deviceId, String ip, String location) {
         if (deviceId != null) when(sessionRepository.existsByUserIdAndDeviceId(user.getId(), deviceId)).thenReturn(true);
-        if (location != null) when(sessionRepository.existsByUserIdAndLocation(user.getId(), location)).thenReturn(true);
         when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(0L);
     }
 
@@ -136,13 +139,13 @@ class AuthServiceTest {
     }
 
     @Test
-    void mediumRisk_newDeviceAndLocation_stillSucceeds_butFlagged() {
+    void mediumRisk_newDeviceAndRecentPasswordChange_succeeds_butIsFlagged() {
         when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
         when(sessionRepository.existsByUserIdAndDeviceId(user.getId(), "new-device")).thenReturn(false);
-        when(sessionRepository.existsByUserIdAndLocation(user.getId(), "Lagos, NG")).thenReturn(false);
         when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(0L);
+        user.setPasswordChangedAt(Instant.now().minusSeconds(60));
 
-        AuthService.LoginOutcome outcome = authService.attemptLogin(user.getEmail(), RAW_PASSWORD, "new-device", "9.9.9.9", "Lagos, NG");
+        AuthService.LoginOutcome outcome = authService.attemptLogin(user.getEmail(), RAW_PASSWORD, "new-device", "9.9.9.9", null);
 
         // No real step-up/OTP verification exists -- MEDIUM is allowed through, not silently treated as LOW.
         assertThat(outcome.status()).isEqualTo(AuthService.Status.SUCCESS);
@@ -152,13 +155,13 @@ class AuthServiceTest {
 
     @Test
     void highRisk_manySignals_isBlocked_andDelegatesToContainmentService() {
-        user.setFailedLoginCount(5); // pushes score to HIGH alongside new device/location
+        user.setFailedLoginCount(3);
+        user.setPasswordChangedAt(Instant.now().minusSeconds(60));
         when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
         when(sessionRepository.existsByUserIdAndDeviceId(user.getId(), "new-device")).thenReturn(false);
-        when(sessionRepository.existsByUserIdAndLocation(user.getId(), "Lagos, NG")).thenReturn(false);
-        when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(0L);
+        when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(3L);
 
-        AuthService.LoginOutcome outcome = authService.attemptLogin(user.getEmail(), RAW_PASSWORD, "new-device", "9.9.9.9", "Lagos, NG");
+        AuthService.LoginOutcome outcome = authService.attemptLogin(user.getEmail(), RAW_PASSWORD, "new-device", "9.9.9.9", null);
 
         assertThat(outcome.status()).isEqualTo(AuthService.Status.BLOCKED_HIGH_RISK);
         assertThat(outcome.riskAssessment().getRiskLevel().name()).isEqualTo("HIGH");

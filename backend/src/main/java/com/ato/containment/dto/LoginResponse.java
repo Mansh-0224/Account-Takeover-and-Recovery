@@ -20,5 +20,11 @@ public record LoginResponse(
         String riskLevel,
         int riskScore,
         List<String> riskSignals,
+        int behavioralAnomalyScore,
+        boolean behavioralModelReady,
+        String riskCategory,
+        String evidenceQuality,
+        String explanation,
+        String recommendedAction,
         boolean stepUpRequired) {
 }

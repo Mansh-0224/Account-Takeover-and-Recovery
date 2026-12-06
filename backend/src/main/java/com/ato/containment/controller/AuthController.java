@@ -104,9 +104,7 @@ public class AuthController {
     public LoginResponse login(@RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         String deviceId = httpRequest.getHeader("X-Device-Id");
         String ipAddress = httpRequest.getRemoteAddr();
-        String location = httpRequest.getHeader("X-Simulated-Location"); // dev-only simulated geo, see docs decision D5
-
-        AuthService.LoginOutcome outcome = authService.attemptLogin(request.email(), request.password(), deviceId, ipAddress, location);
+        AuthService.LoginOutcome outcome = authService.attemptLogin(request.email(), request.password(), deviceId, ipAddress, null);
 
         return switch (outcome.status()) {
             case INVALID_CREDENTIALS -> throw new UnauthorizedException("Incorrect email or password.");
@@ -155,17 +153,25 @@ public class AuthController {
     private LoginResponse startSession(User user, HttpServletRequest request, RiskAssessment riskAssessment) {
         String deviceId = request.getHeader("X-Device-Id");
         String ipAddress = request.getRemoteAddr();
-        String location = request.getHeader("X-Simulated-Location");
         String userAgent = request.getHeader("User-Agent");
 
-        SessionService.NewSession newSession = sessionService.create(user, deviceId, ipAddress, location, userAgent);
+        SessionService.NewSession newSession = sessionService.create(user, deviceId, ipAddress, null, userAgent);
 
         String riskLevel = riskAssessment != null ? riskAssessment.getRiskLevel().name() : RiskLevel.LOW.name();
         int riskScore = riskAssessment != null ? riskAssessment.getScore() : 0;
         List<String> signals = riskAssessment != null ? riskAssessment.getSignals() : List.of();
-        boolean stepUpRequired = riskAssessment != null && riskAssessment.getRiskLevel() == RiskLevel.MEDIUM;
+        int behavioralAnomalyScore = riskAssessment != null ? riskAssessment.getBehavioralAnomalyScore() : 0;
+        boolean behavioralModelReady = riskAssessment != null && riskAssessment.isBehavioralModelReady();
+        String riskCategory = riskAssessment != null ? riskAssessment.getRiskCategory() : "LEGITIMATE";
+        String evidenceQuality = riskAssessment != null ? riskAssessment.getEvidenceQuality() : "LOW";
+        String explanation = riskAssessment != null ? riskAssessment.getExplanation() : "No risk signals were assessed.";
+        String recommendedAction = riskAssessment != null ? riskAssessment.getRecommendedAction() : "Allow login.";
+        boolean stepUpRequired = riskAssessment != null
+                && riskAssessment.getDecision() == com.ato.containment.model.RiskDecision.CHALLENGE;
 
-        return new LoginResponse(newSession.rawToken(), UserDto.from(user), riskLevel, riskScore, signals, stepUpRequired);
+        return new LoginResponse(newSession.rawToken(), UserDto.from(user), riskLevel, riskScore, signals,
+                behavioralAnomalyScore, behavioralModelReady, riskCategory, evidenceQuality,
+                explanation, recommendedAction, stepUpRequired);
     }
 
     private String uniqueSlug(String companyName) {

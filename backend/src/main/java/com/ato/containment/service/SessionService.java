@@ -86,6 +86,15 @@ public class SessionService {
      * what lets the sessions list show "active 2 minutes ago".
      */
     public Optional<Session> resolve(String rawToken) {
+        return resolve(rawToken, true);
+    }
+
+    /** Resolves a session without refreshing activity time before replay checks run. */
+    public Optional<Session> resolveForAuthentication(String rawToken) {
+        return resolve(rawToken, false);
+    }
+
+    private Optional<Session> resolve(String rawToken, boolean updateLastSeen) {
         if (rawToken == null || rawToken.isBlank()) {
             return Optional.empty();
         }
@@ -104,9 +113,23 @@ public class SessionService {
             return Optional.empty();
         }
 
-        session.setLastSeen(Instant.now());
-        sessionRepository.save(session);
+        if (updateLastSeen) {
+            session.setLastSeen(Instant.now());
+            sessionRepository.save(session);
+        }
         return Optional.of(session);
+    }
+
+    /** Refreshes session activity and context only after authentication checks pass. */
+    public void recordAuthenticatedUse(Session session, String deviceId, String ipAddress) {
+        session.setLastSeen(Instant.now());
+        if (deviceId != null && !deviceId.isBlank()) {
+            session.setDeviceId(deviceId);
+        }
+        if (ipAddress != null && !ipAddress.isBlank()) {
+            session.setIpAddress(ipAddress);
+        }
+        sessionRepository.save(session);
     }
 
     /** Every session (any status) belonging to this user, most recently active first. */

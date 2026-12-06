@@ -22,6 +22,12 @@
     </properties>
 
     <dependencies>
+        <!-- Local unsupervised anomaly detection; no external service or model API. -->
+        <dependency>
+            <groupId>org.tribuo</groupId>
+            <artifactId>tribuo-anomaly-liblinear</artifactId>
+            <version>4.3.2</version>
+        </dependency>
         <!-- REST API (Spring MVC + embedded Tomcat + JSON) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

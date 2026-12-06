@@ -6,6 +6,7 @@ import com.ato.containment.model.SessionStatus;
 import com.ato.containment.model.Tenant;
 import com.ato.containment.model.User;
 import com.ato.containment.repository.SessionRepository;
+import com.ato.containment.repository.SecurityEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,13 +23,16 @@ class RiskEngineTest {
 
     @Mock
     private SessionRepository sessionRepository;
+    @Mock
+    private SecurityEventRepository securityEventRepository;
 
     private RiskEngine riskEngine;
     private User user;
 
     @BeforeEach
     void setUp() {
-        riskEngine = new RiskEngine(sessionRepository);
+        riskEngine = new RiskEngine(sessionRepository,
+                new BehavioralAnomalyModel(securityEventRepository, true, 5, 0.75));
 
         Tenant tenant = new Tenant("Tenant A", "tenant-a");
         user = new User();
@@ -39,9 +43,8 @@ class RiskEngineTest {
     }
 
     @Test
-    void cleanLogin_knownDeviceAndLocation_noFailedAttempts_scoresLow() {
+    void cleanLogin_knownDevice_noFailedAttempts_scoresLow() {
         when(sessionRepository.existsByUserIdAndDeviceId(user.getId(), "known-device")).thenReturn(true);
-        when(sessionRepository.existsByUserIdAndLocation(user.getId(), "London, UK")).thenReturn(true);
         when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(0L);
 
         RiskEngine.Result result = riskEngine.assessLogin(user, "known-device", "1.2.3.4", "London, UK");
@@ -52,30 +55,30 @@ class RiskEngineTest {
     }
 
     @Test
-    void newDeviceAndUnusualLocation_scoresMedium() {
+    void newDeviceAlone_remainsLowAndClientLocationIsIgnored() {
         when(sessionRepository.existsByUserIdAndDeviceId(user.getId(), "brand-new-device")).thenReturn(false);
-        when(sessionRepository.existsByUserIdAndLocation(user.getId(), "Lagos, NG")).thenReturn(false);
         when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(0L);
 
         RiskEngine.Result result = riskEngine.assessLogin(user, "brand-new-device", "9.9.9.9", "Lagos, NG");
 
-        assertThat(result.score()).isEqualTo(40); // NEW_DEVICE(20) + UNUSUAL_LOCATION(20)
-        assertThat(result.level()).isEqualTo(RiskLevel.MEDIUM);
-        assertThat(result.signals()).containsExactlyInAnyOrder(RiskSignal.NEW_DEVICE, RiskSignal.UNUSUAL_LOCATION);
+        assertThat(result.score()).isEqualTo(14);
+        assertThat(result.level()).isEqualTo(RiskLevel.LOW);
+        assertThat(result.signals()).containsExactly(RiskSignal.NEW_DEVICE);
     }
 
     @Test
     void manySignalsAtOnce_scoresHigh() {
-        user.setFailedLoginCount(5); // >= threshold
+        user.setFailedLoginCount(3);
+        user.setPasswordChangedAt(Instant.now().minusSeconds(60));
         when(sessionRepository.existsByUserIdAndDeviceId(user.getId(), "brand-new-device")).thenReturn(false);
-        when(sessionRepository.existsByUserIdAndLocation(user.getId(), "Lagos, NG")).thenReturn(false);
-        when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(0L);
+        when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(3L);
 
         RiskEngine.Result result = riskEngine.assessLogin(user, "brand-new-device", "9.9.9.9", "Lagos, NG");
 
-        // NEW_DEVICE(20) + UNUSUAL_LOCATION(20) + MULTIPLE_FAILED_LOGINS(20) = 60
-        assertThat(result.score()).isEqualTo(60);
+        assertThat(result.ruleBasedScore()).isEqualTo(95);
+        assertThat(result.score()).isGreaterThanOrEqualTo(60);
         assertThat(result.level()).isEqualTo(RiskLevel.HIGH);
+        assertThat(result.decision()).isEqualTo(com.ato.containment.model.RiskDecision.BLOCK);
     }
 
     @Test
@@ -88,7 +91,7 @@ class RiskEngineTest {
         RiskEngine.Result result = riskEngine.assessLogin(user, "known-device", "1.2.3.4", null);
 
         assertThat(result.signals()).contains(RiskSignal.PASSWORD_CHANGED);
-        assertThat(result.score()).isEqualTo(30);
+        assertThat(result.score()).isEqualTo(21);
     }
 
     @Test

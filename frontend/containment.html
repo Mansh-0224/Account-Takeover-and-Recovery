@@ -44,65 +44,18 @@
   </div>
 </header>
 <main class="content">
-
-<div class="card">
-  <div class="card-header"><h2>Choose an account</h2><span class="hint">Pick the account you want to contain or review</span></div>
-  <select class="input" style="max-width:360px;">
-    <option>Priya Nair — CONTAINED · HIGH</option>
-    <option>Sofia Rossi — ACTIVE · MEDIUM</option>
-    <option>Daniel Osei — RECOVERY IN PROGRESS · HIGH</option>
-  </select>
-</div>
-
-<div class="grid grid-2 mt-lg">
-  <div style="display:flex;flex-direction:column;gap:1rem;">
-    <div class="card">
-      <div class="detail-header" style="margin-bottom:0;">
-        <div class="detail-avatar">PN</div>
-        <div style="flex:1;min-width:180px;">
-          <div class="detail-name">Priya Nair</div>
-          <div class="detail-email">priya.nair@northwind.io · Northwind Retail</div>
-        </div>
-        <span class="badge badge-high">CONTAINED</span>
-        <span class="badge badge-high">HIGH · 88</span>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header"><h2>Why this account is flagged</h2></div>
-      <div style="display:flex;flex-direction:column;gap:.55rem;">
-        <div class="signal-chip"><div><div class="signal-title">Impossible travel</div><div class="signal-desc">Two logins from distant locations closer together than travel allows.</div></div><div class="signal-points">+40</div></div>
-        <div class="signal-chip"><div><div class="signal-title">New device</div><div class="signal-desc">Login from a device never seen on this account before.</div></div><div class="signal-points">+20</div></div>
-        <div class="signal-chip"><div><div class="signal-title">Multiple failed logins</div><div class="signal-desc">5+ failed sign-in attempts before success.</div></div><div class="signal-points">+25</div></div>
-      </div>
-    </div>
+  <div id="containment-message" class="hint" role="status" aria-live="polite">Loading tenant accounts…</div>
+  <div class="card">
+    <div class="card-header"><h2>Choose an account</h2><span class="hint">Accounts are limited to your tenant</span></div>
+    <select id="account-select" class="input" style="max-width:420px;" aria-label="Account"></select>
   </div>
-
-  <div style="display:flex;flex-direction:column;gap:1rem;">
-    <div class="card">
-      <div class="card-header"><h2>Containment actions</h2><span class="hint">Sample buttons — for demo layout only</span></div>
-      <div style="display:flex;flex-direction:column;gap:.6rem;">
-        <button class="btn btn-sm btn-danger">Revoke all sessions</button>
-        <button class="btn btn-sm btn-danger">Lock account</button>
-        <button class="btn btn-sm">Restrict sensitive actions</button>
-        <button class="btn btn-sm">Notify user</button>
-        <button class="btn btn-sm">Create incident</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header"><h2>Actions taken</h2></div>
-      <div class="timeline-item"><div class="timeline-dot dot-high"></div><div><div class="timeline-text">All sessions revoked for Priya Nair.</div><div class="timeline-time">Sep 24, 06:13 AM</div></div></div>
-      <div class="timeline-item"><div class="timeline-dot dot-high"></div><div><div class="timeline-text">Account locked. Sign-in blocked.</div><div class="timeline-time">Sep 24, 06:13 AM</div></div></div>
-    </div>
-  </div>
-</div>
-
+  <div id="containment-detail" class="mt-lg"></div>
 </main>
 </div>
 </div>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/session-guard.js"></script>
+<script src="assets/js/containment.js"></script>
 
 </body>
 </html>

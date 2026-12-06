@@ -8,9 +8,13 @@ import com.ato.containment.model.Severity;
 import com.ato.containment.model.User;
 import com.ato.containment.model.UserStatus;
 import com.ato.containment.repository.UserRepository;
+import com.ato.containment.security.AuthenticatedUser;
 import com.ato.containment.service.SecurityEventService;
 import com.ato.containment.service.SessionService;
+import com.ato.containment.exception.ForbiddenException;
+import com.ato.containment.exception.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The one place an account actually gets locked down. AuthService (HIGH-risk
@@ -54,5 +58,19 @@ public class ContainmentService {
                 user.getTenant().getId(), user.getId(), reason, severity, riskScore, description);
         incidentService.markContained(incident);
         return incident;
+    }
+
+    @Transactional
+    public Incident containManually(AuthenticatedUser actor, String userId, String ip, String device) {
+        if (!"TENANT_ADMIN".equals(actor.role()) && !"SECURITY_ADMIN".equals(actor.role())) {
+            throw new ForbiddenException("Only a tenant admin can contain an account.");
+        }
+        User user = userRepository.findByIdAndTenantId(userId, actor.tenantId())
+                .orElseThrow(() -> new ResourceNotFoundException("No user found with this id."));
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new IllegalArgumentException("Only an active account can be manually contained.");
+        }
+        String reason = "Manual account containment initiated by administrator " + actor.userId() + ".";
+        return containAccount(user, IncidentType.ACCOUNT_TAKEOVER, IncidentSeverity.HIGH, 0, reason, ip, device);
     }
 }
