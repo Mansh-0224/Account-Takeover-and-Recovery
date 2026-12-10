@@ -7,7 +7,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,6 +68,29 @@ class BehavioralAnomalyModelTest {
         var bothNew = model.predict("tenant-a", "user-a", "new-device", "203.0.113.8");
         assertThat(oneNew.behavioralDeviationScore()).isEqualTo(50);
         assertThat(bothNew.behavioralDeviationScore()).isEqualTo(100);
+    }
+
+    @Test void temporalPredictionIsReproducibleWithDeterministicClock() {
+        Instant latestLogin = Instant.parse("2026-01-05T09:00:00Z");
+        List<SecurityEvent> rows = java.util.stream.IntStream.range(0, 30).mapToObj(i -> {
+            SecurityEvent event = new SecurityEvent();
+            event.setDevice("device-a");
+            event.setIp("10.0.0.1");
+            event.setDescription("Login succeeded.");
+            ReflectionTestUtils.setField(event, "timestamp", latestLogin.minus(7L * i, ChronoUnit.DAYS));
+            return event;
+        }).toList();
+        when(repository.findTop100ByTenantIdAndUserIdAndEventTypeAndSeverityOrderByTimestampDesc(
+                anyString(), anyString(), any(), any())).thenReturn(rows);
+
+        BehavioralAnomalyModel fixedClockModel = new BehavioralAnomalyModel(repository, true, 5, 100, 75,
+                Clock.fixed(latestLogin.plus(7, ChronoUnit.DAYS).plus(5, ChronoUnit.MINUTES), ZoneOffset.UTC));
+
+        var firstPrediction = fixedClockModel.predict("tenant-a", "user-a", "device-a", "10.0.0.1");
+        var repeatedPrediction = fixedClockModel.predict("tenant-a", "user-a", "device-a", "10.0.0.1");
+
+        assertThat(firstPrediction.modelReady()).isTrue();
+        assertThat(repeatedPrediction).isEqualTo(firstPrediction);
     }
 
     @Test void disabledModelDoesNotReadHistory() {

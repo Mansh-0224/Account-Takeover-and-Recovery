@@ -7,7 +7,8 @@
  * generated once per browser and sent as "X-Device-Id", purely so sessions
  * are easier to tell apart on the Sessions page.
  */
-const API_BASE_URL = "http://localhost:8080";
+const localHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+const API_BASE_URL = window.ATO_API_BASE_URL || (localHost ? "http://localhost:8080" : window.location.origin);
 const SESSION_TOKEN_KEY = "aegis_session_token";
 const DEVICE_ID_KEY = "aegis_device_id";
 

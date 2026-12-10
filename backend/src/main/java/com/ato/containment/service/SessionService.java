@@ -137,6 +137,15 @@ public class SessionService {
         return sessionRepository.findByUserIdOrderByLastSeenDesc(userId);
     }
 
+    /** Active, unexpired sessions for an account; callers must first authorize access to that account. */
+    public List<Session> listActiveForUser(String userId) {
+        Instant now = Instant.now();
+        return sessionRepository.findByUserIdOrderByLastSeenDesc(userId).stream()
+                .filter(session -> session.getStatus() == SessionStatus.ACTIVE
+                        && session.getExpiresAt() != null && session.getExpiresAt().isAfter(now))
+                .toList();
+    }
+
     /**
      * Revokes one session. Scoped to {@code userId} so a user can only revoke
      * their own sessions -- a session id belonging to someone else looks

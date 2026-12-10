@@ -3,12 +3,14 @@ package com.ato.containment.controller;
 import com.ato.containment.exception.ResourceNotFoundException;
 import com.ato.containment.exception.UnauthorizedException;
 import com.ato.containment.model.Role;
+import com.ato.containment.model.Session;
 import com.ato.containment.model.Tenant;
 import com.ato.containment.model.User;
 import com.ato.containment.model.UserStatus;
 import com.ato.containment.security.AuthenticatedUser;
 import com.ato.containment.security.CurrentSessionResolver;
 import com.ato.containment.service.UserService;
+import com.ato.containment.service.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +21,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,6 +47,9 @@ class UserControllerTenantIsolationTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private SessionService sessionService;
 
     @MockitoBean
     private CurrentSessionResolver currentSessionResolver;
@@ -105,5 +112,45 @@ class UserControllerTenantIsolationTest {
 
         mockMvc.perform(get("/api/users/user-1"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void accountSessions_requireSameTenantAndAdminRole() throws Exception {
+        Tenant tenantA = new Tenant("Tenant A", "tenant-a");
+        given(currentSessionResolver.require(any(HttpServletRequest.class))).willReturn(adminOf(tenantA.getId()));
+        given(userService.getForTenant(tenantA.getId(), "user-in-tenant-b"))
+                .willThrow(new ResourceNotFoundException("No user found with this id."));
+
+        mockMvc.perform(get("/api/users/user-in-tenant-b/sessions").header("Authorization", "Bearer fake-token"))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(sessionService);
+    }
+
+    @Test
+    void accountSessions_areForbiddenForNonAdministrators() throws Exception {
+        given(currentSessionResolver.require(any(HttpServletRequest.class)))
+                .willReturn(new AuthenticatedUser("user-1", "tenant-a", "USER", "session-1"));
+
+        mockMvc.perform(get("/api/users/user-1/sessions").header("Authorization", "Bearer fake-token"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService, sessionService);
+    }
+
+    @Test
+    void accountSessions_areReturnedOnlyAfterTenantScopedAccountLookup() throws Exception {
+        Tenant tenantA = new Tenant("Tenant A", "tenant-a");
+        given(currentSessionResolver.require(any(HttpServletRequest.class))).willReturn(adminOf(tenantA.getId()));
+        given(userService.getForTenant(tenantA.getId(), "user-1")).willReturn(userIn(tenantA));
+        given(sessionService.listActiveForUser("user-1")).willReturn(java.util.List.of(new Session()));
+
+        mockMvc.perform(get("/api/users/user-1/sessions").header("Authorization", "Bearer fake-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].token").doesNotExist());
+
+        verify(userService).getForTenant(tenantA.getId(), "user-1");
+        verify(sessionService).listActiveForUser("user-1");
     }
 }

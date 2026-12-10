@@ -35,7 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
             // with different, meaningful text (see AuthController#login).
             errorBox.textContent = error.status
                 ? (error.message || "Incorrect email or password.")
-                : "Couldn't reach the backend. Is it running on http://localhost:8080?";
+                : "Couldn't reach the service. Check the API address and try again.";
             errorBox.style.display = "block";
             submitButton.disabled = false;
             submitButton.textContent = "Sign in";

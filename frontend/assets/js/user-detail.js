@@ -5,9 +5,8 @@
  * which is exactly the point: it should look identical to an id that never
  * existed at all (see docs/06-threat-scenarios.md, TS-6).
  *
- * The header, "Account details" card, and risk score/signals cards are real.
- * Login history and sessions further down are still sample placeholders —
- * those views aren't implemented yet.
+ * Account information, risk assessments, authentication events, and active
+ * sessions are loaded from tenant-scoped backend endpoints.
  */
 document.addEventListener("DOMContentLoaded", async () => {
     const params = new URLSearchParams(window.location.search);
@@ -22,7 +21,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
         const user = await apiGet("/api/users/" + encodeURIComponent(id));
         render(user);
-        renderRisk(id);
+        await Promise.all([renderRisk(id), renderLoginHistory(id), renderAccountSessions(id)]);
     } catch (error) {
         showError(error.status === 404
             ? "No account found for this id. It may belong to a different tenant, or the link is out of date."
@@ -78,6 +77,75 @@ document.addEventListener("DOMContentLoaded", async () => {
         signalsBody.innerHTML = latest.signals.length
             ? latest.signals.map(s => `<div class="signal-chip"><div><div class="signal-title">${signalLabelDetail(s)}</div></div><div class="signal-points">${signalPointsDetail(s)}</div></div>`).join("")
             : '<p class="hint">No signals triggered for the most recent assessment.</p>';
+    }
+
+    async function renderLoginHistory(userId) {
+        const body = document.getElementById("login-history-rows");
+        const hint = document.getElementById("login-history-hint");
+        try {
+            const page = await apiGet("/api/security-events?userId=" + encodeURIComponent(userId) + "&page=0&size=100");
+            const logins = (page.content || []).filter(event => event.eventType === "LOGIN_SUCCESS" || event.eventType === "LOGIN_FAILURE");
+            body.replaceChildren();
+            hint.textContent = logins.length + " recent events";
+            if (!logins.length) {
+                body.append(tableMessage("No authentication events recorded."));
+                return;
+            }
+            logins.slice(0, 20).forEach(event => {
+                const row = document.createElement("tr");
+                const outcome = document.createElement("td");
+                const badge = document.createElement("span");
+                badge.className = "badge badge-" + (event.eventType === "LOGIN_FAILURE" ? "high" : "low");
+                badge.textContent = event.eventType === "LOGIN_FAILURE" ? "Failed" : "Success";
+                outcome.append(badge);
+                row.append(outcome, tableCell(event.device || "Unknown device"), tableCell(event.ip || "Unavailable"),
+                    tableCell(event.timestamp ? new Date(event.timestamp).toLocaleString() : "Unavailable"));
+                body.append(row);
+            });
+        } catch (error) {
+            hint.textContent = "Unavailable";
+            body.replaceChildren(tableMessage("Could not load authentication events."));
+        }
+    }
+
+    async function renderAccountSessions(userId) {
+        const body = document.getElementById("account-session-rows");
+        const hint = document.getElementById("account-sessions-hint");
+        try {
+            const sessions = await apiGet("/api/users/" + encodeURIComponent(userId) + "/sessions");
+            body.replaceChildren();
+            hint.textContent = sessions.length + " active";
+            if (!sessions.length) {
+                body.append(tableMessage("No active sessions."));
+                return;
+            }
+            sessions.forEach(session => {
+                const row = document.createElement("tr");
+                row.append(tableCell((session.sessionId || "").slice(0, 8)), tableCell(session.deviceId || "Unknown device"),
+                    tableCell(session.ip || "Unavailable"), tableCell(session.status || "ACTIVE"));
+                body.append(row);
+            });
+        } catch (error) {
+            hint.textContent = "Unavailable";
+            body.replaceChildren(tableMessage(error.status === 403
+                ? "Administrator access is required to view another account's sessions."
+                : "Could not load active sessions."));
+        }
+    }
+
+    function tableCell(value) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        return cell;
+    }
+
+    function tableMessage(message) {
+        const row = document.createElement("tr");
+        const cell = tableCell(message);
+        cell.colSpan = 4;
+        cell.className = "cell-muted";
+        row.append(cell);
+        return row;
     }
 
     function showError(message) {

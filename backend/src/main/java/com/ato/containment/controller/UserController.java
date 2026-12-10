@@ -3,9 +3,12 @@ package com.ato.containment.controller;
 import com.ato.containment.dto.CreateUserRequest;
 import com.ato.containment.dto.UpdateUserRequest;
 import com.ato.containment.dto.UserDto;
+import com.ato.containment.dto.SessionDto;
+import com.ato.containment.exception.ForbiddenException;
 import com.ato.containment.security.AuthenticatedUser;
 import com.ato.containment.security.CurrentSessionResolver;
 import com.ato.containment.service.UserService;
+import com.ato.containment.service.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,10 +33,13 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final SessionService sessionService;
     private final CurrentSessionResolver currentSessionResolver;
 
-    public UserController(UserService userService, CurrentSessionResolver currentSessionResolver) {
+    public UserController(UserService userService, SessionService sessionService,
+                          CurrentSessionResolver currentSessionResolver) {
         this.userService = userService;
+        this.sessionService = sessionService;
         this.currentSessionResolver = currentSessionResolver;
     }
 
@@ -47,6 +53,16 @@ public class UserController {
     public UserDto get(@PathVariable String id, HttpServletRequest request) {
         AuthenticatedUser current = currentSessionResolver.require(request);
         return UserDto.from(userService.getForTenant(current.tenantId(), id));
+    }
+
+    @GetMapping("/{id}/sessions")
+    public List<SessionDto> activeSessions(@PathVariable String id, HttpServletRequest request) {
+        AuthenticatedUser current = currentSessionResolver.require(request);
+        if (!"TENANT_ADMIN".equals(current.role()) && !"SECURITY_ADMIN".equals(current.role())) {
+            throw new ForbiddenException("Only an administrator can view another account's sessions.");
+        }
+        userService.getForTenant(current.tenantId(), id);
+        return sessionService.listActiveForUser(id).stream().map(session -> SessionDto.from(session, false)).toList();
     }
 
     @PostMapping

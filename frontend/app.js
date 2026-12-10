@@ -1,5 +1,6 @@
 // Base URL of the Spring Boot backend. Change this if your backend runs elsewhere.
-const API_BASE_URL = "http://localhost:8080";
+const localHost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+const API_BASE_URL = window.ATO_API_BASE_URL || (localHost ? "http://localhost:8080" : window.location.origin);
 const HEALTH_URL = `${API_BASE_URL}/api/health`;
 const REQUEST_TIMEOUT_MS = 5000;
 

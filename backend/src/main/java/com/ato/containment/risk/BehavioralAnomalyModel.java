@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,6 +34,7 @@ public class BehavioralAnomalyModel {
     private final int minimumSamples;
     private final int profileWindow;
     private final double threshold;
+    private final Clock clock;
 
     @Autowired
     public BehavioralAnomalyModel(SecurityEventRepository events,
@@ -40,10 +42,16 @@ public class BehavioralAnomalyModel {
                                   @Value("${app.risk.ml.minimum-training-samples:20}") int minimumSamples,
                                   @Value("${app.risk.ml.profile-window:100}") int profileWindow,
                                   @Value("${app.risk.ml.anomaly-score-threshold:75}") double threshold) {
+        this(events, enabled, minimumSamples, profileWindow, threshold, Clock.systemUTC());
+    }
+
+    BehavioralAnomalyModel(SecurityEventRepository events, boolean enabled, int minimumSamples,
+                           int profileWindow, double threshold, Clock clock) {
         if (minimumSamples < 5 || profileWindow < minimumSamples)
             throw new IllegalArgumentException("ML history must hold at least five clean samples.");
         if (threshold <= 0 || threshold > 100)
             throw new IllegalArgumentException("ML anomaly threshold must be in (0,100].");
+        this.clock = Objects.requireNonNull(clock, "clock");
         this.events = events;
         this.enabled = enabled;
         this.minimumSamples = minimumSamples;
@@ -53,7 +61,8 @@ public class BehavioralAnomalyModel {
 
     /** Backward-compatible constructor for focused tests and existing callers. */
     public BehavioralAnomalyModel(SecurityEventRepository events, boolean enabled, int minimumSamples, double threshold) {
-        this(events, enabled, minimumSamples, 100, (int) Math.round(threshold <= 1.0 ? threshold * 100 : threshold));
+        this(events, enabled, minimumSamples, 100,
+                (int) Math.round(threshold <= 1.0 ? threshold * 100 : threshold), Clock.systemUTC());
     }
 
     public PredictionResult predict(String tenantId, String userId, String deviceId, String ipAddress) {
@@ -79,7 +88,7 @@ public class BehavioralAnomalyModel {
             Model<Event> model = new LibLinearAnomalyTrainer(0.05).train(training);
             Instant latest = chronological.get(chronological.size() - 1).getTimestamp();
             Prediction<Event> prediction = model.predict(example(Event.EventType.EXPECTED,
-                    features(Instant.now(), latest)));
+                    features(Instant.now(clock), latest)));
             Event output = prediction.getOutput();
             // The detector's decision score is not a probability. Keep the normalized UI value
             // categorical until there is a labelled calibration set.

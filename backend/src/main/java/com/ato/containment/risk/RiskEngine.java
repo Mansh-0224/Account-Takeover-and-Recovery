@@ -2,6 +2,7 @@ package com.ato.containment.risk;
 
 import com.ato.containment.model.*;
 import com.ato.containment.repository.SessionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +27,7 @@ public class RiskEngine {
     private final boolean shadowMode;
     private final boolean mlAutoContainmentEnabled;
 
+    @Autowired
     public RiskEngine(SessionRepository sessions, BehavioralAnomalyModel model,
                       @Value("${app.risk.weights.rule:0.70}") double ruleWeight,
                       @Value("${app.risk.weights.behavior:0.20}") double behaviorWeight,

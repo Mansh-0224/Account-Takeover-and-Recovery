@@ -16,6 +16,7 @@ The backend serves JSON under `/api`; timestamps use ISO-8601. Protected endpoin
 | GET | `/api/tenants/me` | Bearer token | Return the caller's tenant |
 | GET | `/api/users` | Bearer token | List users in the caller's tenant |
 | GET | `/api/users/{id}` | Bearer token | Read a same-tenant user; another tenant's ID returns 404 |
+| GET | `/api/users/{id}/sessions` | Tenant/security admin | List active, unexpired sessions for a same-tenant user; tokens are never returned |
 | POST | `/api/users` | Tenant/security admin | Create a same-tenant user |
 | PUT | `/api/users/{id}` | Tenant/security admin | Update a same-tenant user |
 | DELETE | `/api/users/{id}` | Tenant/security admin | Delete a same-tenant user |

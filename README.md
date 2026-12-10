@@ -13,7 +13,7 @@ Implemented backend features include tenant-scoped accounts, opaque bearer-token
 - Registration creates a new tenant and its first tenant admin. Passwords must be at least eight characters and are hashed with BCrypt.
 - Successful login or registration creates a 256-bit random opaque bearer token. The server returns the raw token once and stores only its SHA-256 hash in the database. Tokens are not JWTs; there is no refresh-token endpoint.
 - Authenticated API requests send `Authorization: Bearer <sessionToken>`. The server resolves the session, user, tenant, and role from the stored token hash, and checks that the session is active and unexpired. Sessions expire after 24 hours.
-- The browser frontend stores the bearer token in `localStorage`. This is suitable only for the local prototype; do not treat the frontend as production-hardened.
+- The browser frontend stores the bearer token in `localStorage`. This remains a production security limitation because an XSS flaw could expose an active session.
 - Users can list and revoke their own sessions, log out of the current session, or log out everywhere. Password changes verify the current password, require a new password of at least eight characters, keep the current session, and revoke the user’s other sessions.
 - Disabled, contained, and recovery-in-progress accounts cannot log in. Tenant identity is resolved from the session, not a tenant ID supplied by the caller. User records are tenant-scoped; a cross-tenant user ID returns 404. User changes, incident lifecycle actions, and recovery-history access require a tenant or security admin.
 
@@ -50,7 +50,7 @@ No email or SMS delivery provider or recovery-request rate limiter is configured
 
 ## Frontend coverage
 
-The login and registration forms call the backend. The Users, Sessions, Risk Detection, Incidents, Containment, Recovery, and Audit Logs pages load backend data. The dashboard metrics, recent events, risk overview, and incident list are loaded from tenant-scoped APIs; assessment totals follow the caller’s authorized assessment history. The Containment page lists accounts and incidents in the caller’s tenant and offers a role-checked manual containment action. The Risk Detection page shows assessment history, model/profile detail for authorized admins, and a score trend from recorded assessments. The self-service forgot-password flow uses the recovery API. On account detail, the profile and latest risk assessment are live; login history and the embedded Active sessions panel remain sample placeholders. The login page’s left panel is explanatory content, not a live event feed; the registration page’s left visual is illustrative.
+The login and registration forms call the backend. The Users, Sessions, Risk Detection, Incidents, Containment, Recovery, and Audit Logs pages load backend data. The dashboard metrics, recent events, risk overview, and incident list are loaded from tenant-scoped APIs; assessment totals follow the caller’s authorized assessment history. The Containment page lists accounts and incidents in the caller’s tenant and offers a role-checked manual containment action. The Risk Detection page shows assessment history, model/profile detail for authorized admins, and a score trend from recorded assessments. The self-service forgot-password flow uses the recovery API. Account detail shows recorded login events and, for administrators, active same-tenant sessions. Illustrative content on sign-in and registration pages is explanatory only.
 
 ## Requirements
 
@@ -97,9 +97,15 @@ The login and registration forms call the backend. The Users, Sessions, Risk Det
 
    Open `http://localhost:5500/login.html`. The backend’s default CORS configuration permits this origin. `http://localhost:5500/index.html` checks the backend and database health.
 
-On an empty database, `DataSeeder` creates sample tenants and users; all seeded users use `demo1234`. Examples are `priya.nair@northwind.io` (Northwind tenant admin), `maria.f@brightfinance.com` (Bright Finance tenant admin), and `security.admin@aegis.dev` (security admin). Other seeded users are listed in `backend/src/main/java/com/ato/containment/config/DataSeeder.java`. Use these accounts only with a disposable local database.
+The application initializes only the required role records. It does not create sample tenants, user accounts, or shared-password logins. Register an organization and its first administrator from the registration page.
 
-Hibernate uses `ddl-auto=update` to create or update entity tables. The project does not yet use database migrations, and the local configuration and seed credentials are not production-ready.
+Local development uses Hibernate `ddl-auto=update` to create or update entity tables. The `prod` Spring profile requires explicit database and CORS environment variables and uses `ddl-auto=validate`; provision the schema before starting it. The project does not yet include versioned database migrations.
+
+### Deployment configuration
+
+For a deployment behind HTTPS, set `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `APP_CORS_ALLOWED_ORIGINS`. Set the API origin once in `frontend/assets/js/deployment-config.js` when the frontend and API use separate hosts; if Nginx serves both from one origin and proxies `/api`, the default is same-origin. Keep credentials in the host's secret manager or service environment, never in source files. The production profile disables sample data and test-code exposure, validates the schema, and keeps ML in shadow mode.
+
+The project is not yet ready for unrestricted public production use: account-recovery delivery has no email/SMS provider, the bearer token is stored in browser `localStorage`, and there is no distributed login/recovery rate limiter or schema migration system. AWS resources, HTTPS/domain setup, and recovery email delivery still need to be configured and verified before a public launch.
 
 ## API and design references
 
@@ -109,7 +115,7 @@ Authenticated requests use `Authorization: Bearer <sessionToken>`. The route lis
 |---|---|
 | Health | `GET /api/health` |
 | Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `GET /api/auth/me`, `PUT /api/auth/password` |
-| Tenant and users | `GET /api/tenants/me`; `GET/POST /api/users`, `GET/PUT/DELETE /api/users/{id}`; `POST /api/containment/users/{userId}` |
+| Tenant and users | `GET /api/tenants/me`; `GET/POST /api/users`, `GET/PUT/DELETE /api/users/{id}`, admin-only `GET /api/users/{id}/sessions`; `POST /api/containment/users/{userId}` |
 | Sessions | `GET /api/sessions`, `DELETE /api/sessions/{id}`, `DELETE /api/sessions` |
 | Risk and security events | `GET /api/risk-assessments`, `GET /api/risk-assessments/{id}`, `GET /api/risk-intelligence/model-health`, `GET /api/risk-intelligence/users/{userId}/profile`, `GET /api/security-events` |
 | Incidents | `GET /api/incidents`, `GET /api/incidents/{id}`, `POST /api/incidents/{id}/investigate`, `POST /api/incidents/{id}/contain`, `POST /api/incidents/{id}/recover`, `POST /api/incidents/{id}/close` |
@@ -136,7 +142,7 @@ Run the backend unit and controller test suite from `backend/`:
 mvn test
 ```
 
-On December 6, 2026, the complete Maven suite passed 102 tests with no failures, errors, or skips. The build targets Java 17 and ran on Java 24; the test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. No MySQL integration run or browser workflow has verified the latest changes, so schema update and UI/API behavior still need local checks. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
+On December 10, 2026, the complete Maven suite passed 106 tests with no failures, errors, or skips. The build targets Java 17 and ran on Java 24; the test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. MySQL integration and browser workflows still need verification. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
 
 With the backend running, call `curl http://localhost:8080/api/health` or run `tests/health-check.sh`. On Windows, use Git Bash for the script or run `curl.exe http://localhost:8080/api/health`. The Postman collection and **ATO Local** environment are in `tests/postman/`; import both and select that environment. The collection covers health, authentication, users/tenant isolation, sessions, security events, and risk assessments; it does not cover every incident, recovery, or risk-intelligence route.
 

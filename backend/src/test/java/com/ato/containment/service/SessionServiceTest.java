@@ -17,6 +17,7 @@ import org.mockito.quality.Strictness;
 import org.mockito.junit.jupiter.MockitoSettings;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,6 +124,18 @@ class SessionServiceTest {
 
         assertThatThrownBy(() -> sessionService.revoke(user.getId(), "someone-elses-session"))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void listActiveForUser_excludesRevokedAndExpiredSessions() {
+        Session active = activeSessionExpiringIn(3600);
+        Session expired = activeSessionExpiringIn(-60);
+        Session revoked = activeSessionExpiringIn(3600);
+        revoked.setStatus(SessionStatus.REVOKED);
+        when(sessionRepository.findByUserIdOrderByLastSeenDesc(user.getId()))
+                .thenReturn(List.of(active, expired, revoked));
+
+        assertThat(sessionService.listActiveForUser(user.getId())).containsExactly(active);
     }
 
     private Session activeSessionExpiringIn(long seconds) {
