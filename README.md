@@ -142,7 +142,7 @@ Run the backend unit and controller test suite from `backend/`:
 mvn test
 ```
 
-On December 10, 2026, the complete Maven suite passed 106 tests with no failures, errors, or skips. The build targets Java 17 and ran on Java 24; the test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. MySQL integration and browser workflows still need verification. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
+On December 11, 2026, the complete Maven suite passed 113 tests with no failures, errors, or skips. The build targets Java 17 and ran on Java 24; the test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. All 15 frontend JavaScript files also passed `node --check`. MySQL-backed browser checks have since been reported as passing by the project owner; they were not run by this test command. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
 
 With the backend running, call `curl http://localhost:8080/api/health` or run `tests/health-check.sh`. On Windows, use Git Bash for the script or run `curl.exe http://localhost:8080/api/health`. The Postman collection and **ATO Local** environment are in `tests/postman/`; import both and select that environment. The collection covers health, authentication, users/tenant isolation, sessions, security events, and risk assessments; it does not cover every incident, recovery, or risk-intelligence route.
 

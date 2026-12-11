@@ -59,6 +59,10 @@ public class UserService {
     public User create(AuthenticatedUser actor, CreateUserRequest request) {
         requireAdmin(actor);
 
+        if (userRepository.findByEmailIgnoreCase(request.email()).isPresent()) {
+            throw new IllegalArgumentException("That email is already in use.");
+        }
+
         Tenant tenant = tenantRepository.findById(actor.tenantId())
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found."));
         Role role = roleRepository.findById(request.role())

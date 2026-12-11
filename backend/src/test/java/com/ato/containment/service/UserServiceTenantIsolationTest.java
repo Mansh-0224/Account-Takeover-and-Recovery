@@ -1,11 +1,13 @@
 package com.ato.containment.service;
 
 import com.ato.containment.exception.ResourceNotFoundException;
+import com.ato.containment.dto.CreateUserRequest;
 import com.ato.containment.model.Tenant;
 import com.ato.containment.model.User;
 import com.ato.containment.repository.RoleRepository;
 import com.ato.containment.repository.TenantRepository;
 import com.ato.containment.repository.UserRepository;
+import com.ato.containment.security.AuthenticatedUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Proves the core tenant-isolation rule at the service layer, which is where
@@ -65,5 +68,18 @@ class UserServiceTenantIsolationTest {
 
         assertThatThrownBy(() -> userService.getForTenant("tenant-a-id", "user-in-tenant-b"))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void adminCreatingDuplicateEmail_isRejectedBeforeDatabaseInsert() {
+        AuthenticatedUser admin = new AuthenticatedUser("admin-1", "tenant-a-id", "TENANT_ADMIN", "session-1");
+        CreateUserRequest request = new CreateUserRequest(
+                "existing@example.com", "LocalPassword123", "Test User", "USER");
+        when(userRepository.findByEmailIgnoreCase(request.email())).thenReturn(Optional.of(new User()));
+
+        assertThatThrownBy(() -> userService.create(admin, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("That email is already in use.");
+        verifyNoInteractions(tenantRepository, roleRepository);
     }
 }

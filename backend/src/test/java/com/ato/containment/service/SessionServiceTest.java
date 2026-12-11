@@ -138,6 +138,21 @@ class SessionServiceTest {
         assertThat(sessionService.listActiveForUser(user.getId())).containsExactly(active);
     }
 
+    @Test
+    void revokeAllForUser_revokesEveryActiveSession() {
+        Session first = activeSessionExpiringIn(3600);
+        Session second = activeSessionExpiringIn(7200);
+        when(sessionRepository.findByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE))
+                .thenReturn(java.util.List.of(first, second));
+
+        sessionService.revokeAllForUser(user.getId(), null);
+
+        assertThat(first.getStatus()).isEqualTo(SessionStatus.REVOKED);
+        assertThat(second.getStatus()).isEqualTo(SessionStatus.REVOKED);
+        verify(sessionRepository).save(first);
+        verify(sessionRepository).save(second);
+    }
+
     private Session activeSessionExpiringIn(long seconds) {
         Session session = new Session();
         session.setUser(user);
