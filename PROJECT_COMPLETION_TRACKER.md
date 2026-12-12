@@ -4,8 +4,12 @@ Last reviewed: 11 December 2026
 
 ## Verification completed
 
-- Confirmed the checkout is on `main` and tracks `origin/main`. Existing local changes are in `README.md`, `AuthControllerTest.java`, and `SessionServiceTest.java`; `frontend/package-lock.json` is also untracked. These files were preserved. This review did not commit or push anything.
-- Ran the complete backend Maven suite after adding duplicate-user handling: **113 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**. Maven ran under Java 24. Java 17 is not installed in this environment, so Java 17 compatibility was not independently checked.
+- Confirmed the checkout was clean on `main` at `6c0bfe2`, matching `origin/main`, before this audit. No commit or push was made.
+- Latest complete Maven package build: **114 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**. It ran under Java 24.0.2 with Java 17 release compatibility; a Java 17 runtime was not verified.
+- Added Flyway 11.7.2 using Spring Boot 3.5.0 dependency management, plus a V1 MySQL schema migration. Flyway is disabled in the default development profile and enabled in `prod`; automatic baseline is disabled and Hibernate schema validation remains enabled.
+- Reviewed V1 against all eight current JPA entities, their string enums, declared unique constraints, relationships, and risk-assessment indexes. A MySQL server/schema was not accessible, so migration execution and existing-schema comparison remain unverified.
+- Built `backend/target/ato-containment-backend-0.1.0-SNAPSHOT.jar` (62,819,108 bytes; SHA-256 recorded in `AWS_STAGING_READINESS_REPORT.md`).
+- `mvn clean package` could not delete the locked `backend/target/ato-runtime-db/#innodb_redo` path. No cleanup retry was made; `mvn package` without `clean` passed.
 - Ran `node --check` on all 15 JavaScript files under `frontend/assets/js`; all passed.
 - Ran `git diff --check`; it reported no whitespace errors. Git printed its existing LF-to-CRLF warnings for the modified README and test files. No Git line-ending configuration was changed.
 - Reviewed the authentication, registration, session, recovery, containment, token-replay, risk, and frontend integration paths and the project setup/configuration documentation.
@@ -13,7 +17,7 @@ Last reviewed: 11 December 2026
 ## Local checks reported by the project owner
 
 - Registration, login, account history, session operations, database consistency queries, tenant isolation, recovery, replay-triggered containment, audit-log display, risk/ML display, and the dashboard/incident/containment page smoke checks were reported as passing against the running local MySQL-backed application.
-- During the incident workflow check, creating `containment-user-20261211@example.com` returned HTTP 500. The backend log showed a duplicate-email database constraint violation. The row already existed; the request did not insert a duplicate. A pre-insert duplicate check and regression test have now been added, but the currently running backend must be restarted to load the fix.
+- An earlier incident workflow returned HTTP 500 when registering an email already present in the database. The duplicate-email pre-check and regression test are present, and the current full backend suite passes. Restart the local backend before rechecking the live registration workflow.
 
 ## Checks still blocked or incomplete
 
@@ -42,8 +46,8 @@ Last reviewed: 11 December 2026
 | AI/ML detection | Partially verified | Local One-Class SVM/risk integration tests pass; model is advisory/shadow-only. No real-world accuracy evidence exists. |
 | Explainable assessments | Partially verified | Risk responses and page rendering are implemented and covered by automated tests. Verify returned evidence and tenant/role restrictions through live APIs. |
 | Frontend integration | Partially verified | All 15 JavaScript files pass syntax checks; key pages use backend APIs. Browser workflows, error states, and API base URL/CORS need live checks. |
-| Automated testing | Pass for current suite | 113 Maven tests passed under Java 24; 15 JavaScript syntax checks passed. Java 17 compatibility was not checked. The owner reports live MySQL/browser workflows passing, except for the duplicate-user create request described above. |
-| AWS deployment | Not implemented/verified | `terraform/README.md` confirms no resources are defined. No AWS resources were inspected or modified. |
+| Automated testing | Pass for current suite | 114 Maven tests passed under Java 24; 15 JavaScript syntax checks passed. Java 17 runtime compatibility was not checked. Live MySQL/browser checks were reported by the owner, but were not rerun in this audit. |
+| AWS deployment | Not implemented/verified | `terraform/README.md` confirms no resources are defined. No AWS resources were inspected or modified. Flyway V1 still needs a fresh MySQL test before staging. |
 | HTTPS | Not verified | Requires an approved domain/certificate and an externally verified HTTPS endpoint. |
 | Monitoring | Not verified | No live monitoring configuration was verified. |
 | Backup and restoration | Not implemented/verified | No verified database restore or EBS snapshot recovery workflow exists in the repository. |
@@ -72,4 +76,4 @@ Last reviewed: 11 December 2026
 
 ## Current workspace state
 
-This review updated the README's test result, added duplicate-email handling to `UserService.create`, added its regression test, and updated this tracker. Existing test edits and the untracked frontend lockfile remain untouched. No database records, Git history, or AWS resources were changed.
+The readiness work added a production-profile recovery-code guard, its regression test, Flyway dependencies, a V1 schema migration, and migration setup guidance. See `AWS_STAGING_READINESS_REPORT.md` for the data-directory finding, actual build result, migration limitations, and manual schema-inspection queries. No SQL migration or AWS resource was applied; no commit or push was made.

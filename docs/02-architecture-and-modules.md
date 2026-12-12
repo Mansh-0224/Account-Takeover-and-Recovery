@@ -27,7 +27,7 @@ The system does not use raw IPs as geographic locations. The current project has
 
 ## Data and schema changes
 
-Risk assessment records retain the existing tenant and user IDs, score, risk level, signals, trigger, and decision. Additive fields record rule score, behavioral deviation, category, evidence quality, model version, explanation, and recommendation. Hibernate `ddl-auto=update` creates or adds entity columns at application startup; the repository does not yet use a migration tool. Do not point this development configuration at a production database.
+Risk assessment records retain the existing tenant and user IDs, score, risk level, signals, trigger, and decision. Additive fields record rule score, behavioral deviation, category, evidence quality, model version, explanation, and recommendation. The default development profile keeps Hibernate `ddl-auto=update` with Flyway disabled. The production profile runs versioned Flyway migrations and then Hibernate `ddl-auto=validate`. Do not point the development configuration at a production database.
 
 ## AWS status
 

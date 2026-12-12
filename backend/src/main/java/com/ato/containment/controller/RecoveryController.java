@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 
 import java.util.List;
 
@@ -42,10 +44,11 @@ public class RecoveryController {
     private final boolean exposeTestCode;
 
     public RecoveryController(RecoveryService recoveryService, CurrentSessionResolver currentSessionResolver,
-                              @Value("${app.recovery.expose-test-code:false}") boolean exposeTestCode) {
+                              @Value("${app.recovery.expose-test-code:false}") boolean exposeTestCode,
+                              Environment environment) {
         this.recoveryService = recoveryService;
         this.currentSessionResolver = currentSessionResolver;
-        this.exposeTestCode = exposeTestCode;
+        this.exposeTestCode = exposeTestCode && !environment.acceptsProfiles(Profiles.of("prod"));
     }
 
     @PostMapping("/request")

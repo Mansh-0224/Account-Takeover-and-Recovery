@@ -1,9 +1,8 @@
 -- ============================================================================
--- ATO Containment Service: DESIGN DRAFT of the database schema
+-- ATO Containment Service: historical design draft; not the current schema
 --
--- NOT executed by the application yet. It documents the intended design and
--- will become JPA entities and/or migration scripts (e.g. Flyway) later.
--- You can try it manually:  mysql -u ato_user -p ato_db < database/schema_draft.sql
+-- NOT executed by the application. The current JPA schema is different from
+-- this draft. Do not apply this file to a current or production database.
 -- Requires MySQL 8.0+ (uses CHECK constraints, UUID(), JSON columns).
 --
 -- Note on IDs: MySQL has no native UUID primary-key default like PostgreSQL's

@@ -47,6 +47,16 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Versioned SQL migrations for the production MySQL/MariaDB schema. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
+
         <!-- Password hashing (BCrypt) only. This is the small crypto utility
              library, NOT the full spring-boot-starter-security framework, so
              it does not add authentication filters or lock down endpoints. -->

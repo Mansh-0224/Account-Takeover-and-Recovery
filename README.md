@@ -99,7 +99,7 @@ The login and registration forms call the backend. The Users, Sessions, Risk Det
 
 The application initializes only the required role records. It does not create sample tenants, user accounts, or shared-password logins. Register an organization and its first administrator from the registration page.
 
-Local development uses Hibernate `ddl-auto=update` to create or update entity tables. The `prod` Spring profile requires explicit database and CORS environment variables and uses `ddl-auto=validate`; provision the schema before starting it. The project does not yet include versioned database migrations.
+Local development uses Hibernate `ddl-auto=update` and keeps Flyway disabled to preserve existing development database behavior. The `prod` Spring profile requires explicit database and CORS environment variables, runs versioned SQL migrations under `backend/src/main/resources/db/migration/`, then uses `ddl-auto=validate`. A fresh schema starts at migration V1. Existing non-empty databases are not auto-baselined: inspect the schema, take and verify a backup, and baseline at version 1 only after confirming it matches V1. No migration has been applied to the local or AWS database in this audit, and fresh-database execution still needs an isolated MySQL integration check.
 
 ### Deployment configuration
 
@@ -142,7 +142,7 @@ Run the backend unit and controller test suite from `backend/`:
 mvn test
 ```
 
-On December 11, 2026, the complete Maven suite passed 113 tests with no failures, errors, or skips. The build targets Java 17 and ran on Java 24; the test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. All 15 frontend JavaScript files also passed `node --check`. MySQL-backed browser checks have since been reported as passing by the project owner; they were not run by this test command. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
+On December 11, 2026, the complete Maven suite passed 114 tests with no failures, errors, or skips. Maven ran on Java 24.0.2 and the compiler used `--release 17`; Java 17 runtime execution has not been verified. The test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. All 15 frontend JavaScript files also passed `node --check`. MySQL-backed browser checks have been reported as passing by the project owner but were not run by this build. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
 
 With the backend running, call `curl http://localhost:8080/api/health` or run `tests/health-check.sh`. On Windows, use Git Bash for the script or run `curl.exe http://localhost:8080/api/health`. The Postman collection and **ATO Local** environment are in `tests/postman/`; import both and select that environment. The collection covers health, authentication, users/tenant isolation, sessions, security events, and risk assessments; it does not cover every incident, recovery, or risk-intelligence route.
 
