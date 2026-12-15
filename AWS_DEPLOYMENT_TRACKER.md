@@ -1,6 +1,6 @@
 # AWS Deployment Tracker
 
-Last updated: 12 December 2026
+Last updated: 13 December 2026
 
 ## Current work
 
@@ -19,22 +19,27 @@ Read-only review of the existing AWS deployment environment. No AWS API call or 
 
 ## Application deployment status
 
-Fresh host output supplied on 12 December 2026 shows `ato-containment` active since 28 November, zero restarts, exit status 0; MariaDB is active and both ports 3306 and 8080 are listening. This contradicts the handover's reported restart loop, so the JDBC startup failure is not currently reproduced. The supplied socket listing shows MariaDB bound to all interfaces and Java bound to all IPv4 interfaces; the security group reportedly blocks public access to those ports, but host/service binding should be reviewed for least exposure. The matched journal excerpt contains HTTP 404 requests to `/api/experimental/...`; it does not show a database startup failure. On 12 December the owner reported HTTP 200 and `status: UP` for direct Spring Boot health, local Nginx proxy health, and the external public API route. Nginx is active, its config test passes, the existing server block uses `/usr/share/nginx/html`, and the owner confirmed this serves the stock “Welcome to nginx!” page with the default files. The ATO frontend is not yet hosted there. No server configuration or database was changed in this review.
+The owner initially supplied host output showing `ato-containment` active, MariaDB active, and both ports 3306 and 8080 listening on all interfaces. The matched journal excerpt contained HTTP 404 requests to `/api/experimental/...`; it did not show a database startup failure. On 12 December the owner reported HTTP 200 and `status: UP` for direct Spring Boot health, local Nginx proxy health, and the external public API route. Nginx is active and its config test passed; its existing server block uses `/usr/share/nginx/html`, which the owner confirmed served the stock welcome page. The ATO frontend is hosted on Vercel instead. On 13 December, after adding `SERVER_ADDRESS=127.0.0.1` to the service environment and restarting the backend, the owner supplied `ss` output showing Java listening on `127.0.0.1:8080`; local and public HTTPS health checks both returned service and database UP. The owner also reported changing MariaDB's bind address to `127.0.0.1` and passing its local connection and application health checks; the resulting MariaDB listener output was not supplied. An external port test from the owner's Windows machine returned 80/443 reachable and 3306/8080 unreachable. No AWS control-plane resources were changed.
 
-The owner has chosen Vercel for frontend hosting. The source frontend is plain HTML/CSS/JavaScript under `frontend/`; Vercel project settings should use this as the root directory with the `Other` preset and no build step. The project is not yet connected or deployed on Vercel. The API currently responds publicly over HTTP; configure HTTPS for the API before using login or recovery through a Vercel HTTPS page, because browsers block secure pages from calling insecure HTTP APIs. A frontend copy has also been staged under the EC2 user's home but is not live and is no longer the selected frontend-hosting path.
+The owner has chosen Vercel for frontend hosting. The static site is deployed at the supplied Vercel URL; it uses `frontend/` as the root directory, the `Other` preset, and no build step. Python 3.11 and Certbot 5.11.0 are installed on EC2. An IP-address certificate was issued. On 13 December, `certbot renew --quiet` ran successfully under the twice-daily systemd timer at 00:00 and 12:00 UTC; Certbot emitted DSA deprecation warnings but exited successfully. Nginx configuration validation passed, HTTP returned 308 to HTTPS, and HTTPS health returned service and database UP. A local `frontend/vercel.json` rewrite routes `/api/*` to the EC2 API over HTTPS; the Vercel production API health route returned HTTP 200 and service/database UP. After a 403 on registration, an OPTIONS preflight returned `Invalid CORS request`; the owner added the exact Vercel production origin to `APP_CORS_ALLOWED_ORIGINS`, restarted the service, and the next preflight returned HTTP 200 with the expected allow-origin, methods, and headers. The owner reports the Vercel automation bypass secret was revoked and public health still worked. The owner also reports completing browser login and session checks. Detailed browser outputs were not supplied. The EC2 Nginx root remains the default welcome page; Vercel is the selected frontend host. A frontend copy remains staged on EC2 but is not live.
 
-## Not inspected yet
+## Remaining checks
 
-- Vercel project import and static preview; secure backend HTTPS/API routing and allowed-origin configuration; MariaDB bind-address configuration and whether any private VPC client needs remote database access.
-- Live Nginx configuration and running state; public API result at the current endpoint.
-- Existing CloudTrail trail and its logging state; CloudWatch logs/metrics/alarms; budgets; Systems Manager; S3 backup setup; Amazon Location resources.
-- The AWS resource facts listed above remain owner-reported, not independently queried through an AWS API.
+- Inspect configured database backup jobs and snapshot retention, then perform a safe isolated restore test before considering backup/recovery verified.
+- EC2 host checks found no matching systemd backup timer or root crontab, no `/var/backups` directory, and no SQL backup artifacts in the searched paths. Root volume has 5.5 GiB available. EBS snapshot inventory/retention and restore remain unverified.
+- Confirm the resulting MariaDB listener is restricted to `127.0.0.1`; the owner reports success but did not provide its final `ss` output.
+- Complete browser verification of registration, account-specific login history, and session revocation. The owner reports login/session checks passed; registration CORS preflight now passes, but a successful registration response was not explicitly supplied.
+- Review token storage, rate limiting, recovery delivery, ML evaluation, CloudTrail trail logging, CloudWatch monitoring/alerts, database backup restoration, and resource/cost monitoring.
+- AWS console and host findings remain owner-reported; this review has not queried AWS APIs directly.
 
 ## Cost and changes
 
 - The stated existing architecture baseline is approximately $12/month, but it has not been independently priced or checked against the current bill.
-- No AWS resource has been created, modified, stopped, restarted, or deleted. No deployment artifact has been uploaded.
+- No AWS control-plane resource was created or changed by this review. The owner installed Python 3.11/Certbot, configured a renewal timer and Nginx HTTPS listener, and staged frontend files on the existing EC2 host. No backend JAR was uploaded during this review. No instance, volume, security group, database data, DNS, or billing setting was changed by this review.
 
-## Next inspection
+## Next steps
 
-In the CloudTrail console in `us-east-1`, inspect **Trails** and report only whether a trail exists and whether it is logging. Then, on the EC2 host, collect fresh systemd/MariaDB diagnostics and the relevant redacted journal cause before changing configuration or restarting anything.
+1. Inspect the existing EBS snapshot's status/date and any snapshot policy; host checks found no scheduled database backup or local dump. Do not call backups verified until a safe isolated restore succeeds.
+2. Confirm MariaDB's final listener and repeat Vercel API health and browser registration/history/session checks.
+3. Inspect the existing CloudTrail trail, CloudWatch monitoring/alerts, and cost controls. Do not create paid resources or alter AWS control-plane resources without approval.
+4. Address application blockers: login/recovery rate limiting, real recovery delivery, browser token storage review, and labelled-data ML evaluation. Keep ML in shadow mode until adequately validated.
