@@ -19,6 +19,9 @@
 
     <properties>
         <java.version>17</java.version>
+        <!-- The TiDB 10.26.3 adapter's parent selects Flyway engine 11.9.0. -->
+        <flyway.version>11.9.0</flyway.version>
+        <flyway.tidb.version>10.26.3</flyway.tidb.version>
     </properties>
 
     <dependencies>
@@ -55,6 +58,11 @@
         <dependency>
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-mysql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-tidb</artifactId>
+            <version>${flyway.tidb.version}</version>
         </dependency>
 
         <!-- Password hashing (BCrypt) only. This is the small crypto utility

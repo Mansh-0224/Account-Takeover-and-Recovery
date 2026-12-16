@@ -76,4 +76,15 @@ Last reviewed: 11 December 2026
 
 ## Current workspace state
 
-The readiness work added a production-profile recovery-code guard, its regression test, Flyway dependencies, a V1 schema migration, and migration setup guidance. See `AWS_STAGING_READINESS_REPORT.md` for the data-directory finding, actual build result, migration limitations, and manual schema-inspection queries. No SQL migration or AWS resource was applied; no commit or push was made.
+The readiness work added a production-profile recovery-code guard, its regression test, Flyway dependencies, a V1 schema migration, and migration setup guidance. See `AWS_STAGING_READINESS_REPORT.md` for the earlier data-directory finding and migration limitations. No AWS resource was modified; no commit or push was made.
+
+## Vercel backend deployment preparation — 2026-12-16
+
+- The owner reports that a TiDB Cloud Starter resource has been created. No connection credentials were shared or stored in the repository.
+- Added a Java 17 Vercel container build, Vercel container project configuration, and ignore files that exclude build output, environment files, and key material.
+- Added the Flyway TiDB community adapter 10.26.3, aligned the Flyway engine to 11.9.0 as indicated by the adapter's parent POM, and enabled community database support in the production profile. The adapter and engine versions are separate properties. This still requires an actual Maven build and TiDB migration test.
+- `git diff --check` reported no whitespace errors. It emitted the repository's existing LF-to-CRLF warning for the two edited text files.
+- Initial local test attempts were blocked by the agent environment's Maven-cache permissions and network restrictions. The owner then ran `mvn -U test`; the first attempt exposed incorrect Flyway core/mysql 10.26.3 coordinates. The POM was corrected to Flyway engine 11.9.0 with the TiDB adapter 10.26.3, and the owner reports the rerun completed with BUILD SUCCESS.
+- The first Vercel backend request failed because Flyway's schema history contained a failed V1 row alongside a successful V1 row. The owner confirmed all eight application tables existed, removed only the failed history entry, and then verified `/api/health` returned HTTP 200 with both service and database UP. This verifies a successful health request after the history cleanup; full TiDB schema/data consistency checks remain outstanding.
+- Updated `frontend/vercel.json` to route `/api/:path*` to `https://ato-containment-backend.vercel.app/api/:path*`; the owner redeployed the existing Vercel frontend project.
+- Backend is deployed at `https://ato-containment-backend.vercel.app`; the owner verified HTTP 200 from both backend `/api/health` and frontend-proxied `/api/health`, with service and database UP after repairing the failed Flyway history entry. The V1 migration and Hibernate schema validation have therefore completed successfully against the new TiDB database. Existing EC2 database/data remain untouched.
