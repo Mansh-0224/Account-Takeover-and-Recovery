@@ -87,7 +87,10 @@ public class RiskEngine {
         if (prediction.anomalous()) signals.add(RiskSignal.BEHAVIORAL_ANOMALY);
         int rules = signals.stream().filter(s -> s != RiskSignal.BEHAVIORAL_ANOMALY)
                 .mapToInt(RiskSignal::getPoints).sum();
-        int weighted = weightedScore(rules, prediction.behavioralDeviationScore(), prediction.anomalyScore());
+        // In shadow mode the model is observed and logged, but has no influence
+        // on the score or policy until a validated evaluation supports promotion.
+        int mlScoreForDecision = shadowMode ? 0 : prediction.anomalyScore();
+        int weighted = weightedScore(rules, prediction.behavioralDeviationScore(), mlScoreForDecision);
         // Preserve the established deterministic high-risk policy. The model cannot promote a login to containment.
         if (rules >= HIGH_THRESHOLD) weighted = Math.max(weighted, HIGH_THRESHOLD);
         boolean block = rules >= HIGH_THRESHOLD || (!shadowMode && mlAutoContainmentEnabled
@@ -115,7 +118,7 @@ public class RiskEngine {
         List<String> factors = new ArrayList<>();
         int ruleContribution = weightedContribution(Math.min(100, rules), ruleWeight);
         int behaviorContribution = weightedContribution(p.behavioralDeviationScore(), behaviorWeight);
-        int modelContribution = weightedContribution(p.anomalyScore(), mlWeight);
+        int modelContribution = weightedContribution(shadowMode ? 0 : p.anomalyScore(), mlWeight);
         factors.add(String.format(Locale.ROOT,
                 "Deterministic rule subtotal: %d/100 (about +%d final-score points; source: authentication and session checks).",
                 Math.min(100, rules), ruleContribution));
@@ -127,8 +130,8 @@ public class RiskEngine {
         }
         if (p.modelReady()) {
             factors.add(String.format(Locale.ROOT,
-                    "Temporal one-class SVM output: %d/100 (about +%d final-score points; source: UTC login hour, weekday, and interval patterns in %d clean successful logins; this is an anomaly score, not an attack probability).",
-                    p.anomalyScore(), modelContribution, p.trainingSamples()));
+                    "Temporal one-class SVM output: %d/100 (about +%d final-score points%s; source: UTC login hour, weekday, and interval patterns in %d clean successful logins; this is an anomaly score, not an attack probability).",
+                    p.anomalyScore(), modelContribution, shadowMode ? "; excluded while shadow mode is active" : "", p.trainingSamples()));
         } else {
             factors.add("Temporal one-class SVM output is unavailable; deterministic rules remain active and no model contribution was applied.");
         }

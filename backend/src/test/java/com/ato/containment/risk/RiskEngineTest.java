@@ -14,9 +14,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 class RiskEngineTest {
@@ -127,5 +129,25 @@ class RiskEngineTest {
         assertThat(result.score()).isEqualTo(50);
         assertThat(result.level()).isEqualTo(RiskLevel.MEDIUM); // per the given thresholds: 50 falls in 30-59
         assertThat(result.signals()).containsExactly(RiskSignal.TOKEN_REPLAY);
+    }
+
+    @Test
+    void shadowMode_recordsModelSignalButExcludesItFromEnforcementScore() {
+        BehavioralAnomalyModel model = mock(BehavioralAnomalyModel.class);
+        when(model.predict(user.getTenant().getId(), user.getId(), "known-device", "1.2.3.4"))
+                .thenReturn(new BehavioralAnomalyModel.PredictionResult(100, 0, true, true,
+                        BehavioralAnomalyModel.MODEL_VERSION, null, 20, Map.of("device", 0, "network", 0)));
+        RiskEngine shadowEngine = new RiskEngine(sessionRepository, model,
+                0.70, 0.20, 0.10, true, false);
+        when(sessionRepository.existsByUserIdAndDeviceId(user.getId(), "known-device")).thenReturn(true);
+        when(sessionRepository.countByUserIdAndStatus(user.getId(), SessionStatus.ACTIVE)).thenReturn(0L);
+
+        RiskEngine.Result result = shadowEngine.assessLogin(user, "known-device", "1.2.3.4", null);
+
+        assertThat(result.behavioralAnomalyScore()).isEqualTo(100);
+        assertThat(result.signals()).contains(RiskSignal.BEHAVIORAL_ANOMALY);
+        assertThat(result.score()).isZero();
+        assertThat(result.decision()).isEqualTo(com.ato.containment.model.RiskDecision.ALLOW);
+        assertThat(result.explanation()).contains("excluded while shadow mode is active");
     }
 }
