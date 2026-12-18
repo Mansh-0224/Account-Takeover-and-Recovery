@@ -18,7 +18,7 @@ Account lockout and rate-limiting changes should preserve generic authentication
 
 ## Database backups and restore checks
 
-The deployed database is TiDB Cloud Starter, not the former EC2 MariaDB instance. TiDB documents daily automatic backups for the free MySQL-compatible Starter plan with one-day retention. Confirm the actual cluster plan, latest successful backup timestamp, and restore availability in the TiDB console. The free-plan backup cannot be managed through the Starter backup API.
+The deployed database is TiDB Cloud Starter, not the former EC2 MariaDB instance. The owner reports the Backup page now lists a successful snapshot started at 2026-12-17 07:01 UTC and expiring at 2026-12-18 07:01 UTC, confirming daily backup creation and one-day retention for this cluster. **Restore has not been tested**, so recovery capability is not yet verified. Before relying on backups, confirm a restore can be made into a separate test instance without enabling paid usage. The free-plan backup cannot be managed through the Starter backup API. Do not enable a spending limit just to personalize the schedule without reviewing its billing effect.
 
 Safe restore rehearsal:
 
