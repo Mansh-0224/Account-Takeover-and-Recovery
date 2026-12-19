@@ -48,8 +48,8 @@ async function checkHealth() {
             setState("ok", "Backend is running");
         } else {
             setState("degraded", "Backend is running, but the database is unreachable");
-            showHelp("Make sure MySQL is running and that the username, password and database name " +
-                     "in backend/src/main/resources/application.properties are correct.");
+            showHelp("The API is responding, but its configured database is unavailable. Check the " +
+                     "database service and the backend environment configuration.");
         }
     } catch (error) {
         setState("down", "Can't reach the backend");

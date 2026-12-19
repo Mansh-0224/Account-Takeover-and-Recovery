@@ -42,7 +42,7 @@ public class HealthService {
         try (Connection connection = dataSource.getConnection()) {
             return connection.isValid(DB_TIMEOUT_SECONDS);
         } catch (SQLException e) {
-            log.warn("Database health check failed: {}", e.getMessage());
+            log.warn("Database health check failed: {}", e.getClass().getSimpleName());
             return false;
         }
     }

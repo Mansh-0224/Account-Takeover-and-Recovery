@@ -51,8 +51,7 @@ public class SecurityEventService {
         // The request-level log (RequestLoggingFilter) already covers HTTP
         // traffic; this line is the security-relevant summary, same safe
         // fields only -- no description text with potentially sensitive content.
-        log.info("Security event: type={} severity={} tenantId={} userId={} ip={}",
-                eventType, severity, tenantId, userId, ip);
+        log.info("Security event: type={} severity={}", eventType, severity);
 
         return event;
     }

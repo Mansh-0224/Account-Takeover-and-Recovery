@@ -1,5 +1,16 @@
 # AWS Deployment Tracker
 
+## Current update — 19 December 2026
+
+- Read-only AWS Core calls confirmed the EC2 host is running and its instance/system status checks are `ok`. It has an encrypted 8 GiB volume, no instance profile, and no SSM managed-node registration. No current AWS integration resources from the inventory were present in `us-east-1`; GuardDuty could not be queried due to `SubscriptionRequiredException`.
+- The repository now contains optional Terraform definitions for SSM role preparation, CloudWatch/SNS alerts, CloudTrail/EventBridge management events, and private S3 storage for approved exports. Feature switches default to `false`; nothing was applied.
+- Vercel backend container entrypoint configuration was corrected locally. No Vercel deploy or live service change was made.
+- Full Maven suite passed 119 tests under Java 24; a fresh package JAR was built. Java 17 runtime, Terraform/Checkov, and Docker image validation remain unverified in this workstation.
+- Session lifecycle and password-change logs omit identifiers and device/network details. UUID path segments are masked in request logs and API error paths; runtime log redaction remains to be checked after deployment.
+- No AWS resources, live database, deployment files, or DNS settings were changed.
+
+---
+
 Last updated: 13 December 2026
 
 ## Current work

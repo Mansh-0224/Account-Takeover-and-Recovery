@@ -6,7 +6,7 @@ Project exploring account takeover detection, account containment, and account r
 
 The local application uses Java 17, Spring Boot 3.5, Maven, MySQL, and Spring Data JPA. Its browser interface is built with HTML, CSS, and JavaScript; it is not a separate frontend framework.
 
-Implemented backend features include tenant-scoped accounts, opaque bearer-token sessions, explainable login rules, a local unsupervised anomaly model, replay response, database-backed security events, incident management, account containment, and self-service recovery. The anomaly model uses Tribuo's one-class SVM with a rolling per-account profile. It is advisory in the default shadow mode; no external AI service or supervised classifier is used. There is no trusted geolocation provider, no email/SMS recovery delivery, and no enforced step-up challenge. AWS infrastructure, EBS snapshot recovery, refresh-token rotation, and a separate audit-log service are not implemented.
+Implemented backend features include tenant-scoped accounts, opaque bearer-token sessions, explainable login rules, a local unsupervised anomaly model, replay response, database-backed security events, incident management, account containment, and self-service recovery. The anomaly model uses Tribuo's one-class SVM with a rolling per-account profile. It is advisory in the default shadow mode; no external AI service or supervised classifier is used. There is no trusted geolocation provider, no email/SMS recovery delivery, and no enforced step-up challenge. Optional AWS infrastructure is prepared in Terraform but has not been applied. EBS snapshot recovery, refresh-token rotation, and a separate audit-log service are not implemented.
 
 ## Authentication, sessions, and tenant access
 
@@ -36,7 +36,7 @@ Every assessment explanation includes the rule subtotal, profile familiarity obs
 
 The security-event types recorded by the application are `LOGIN_SUCCESS`, `LOGIN_FAILURE`, `SESSION_CREATED`, `SESSION_REVOKED`, `PASSWORD_CHANGED`, `RECOVERY_STARTED`, `RECOVERY_FAILED`, `RECOVERY_COMPLETED`, `ATO_DETECTED`, `ACCOUNT_CONTAINED`, and `TOKEN_REPLAY`. `GET /api/security-events` is scoped to the caller’s tenant and supports `userId`, `eventType`, `severity`, `from`, and `to` filters, plus pagination (`page` defaults to 0; `size` defaults to 25 and is capped at 100). The Audit Logs page displays these security events; it is not backed by a separate audit-log table.
 
-Request logging records the method, request path, response status, and duration. It omits headers, query strings, and request bodies. Passwords and raw session tokens are not written by the request-logging filter.
+Request logging records the method, sanitized request path, response status, and duration. UUID path segments are masked, and headers, query strings, and request bodies are omitted. Session lifecycle and password-change application logs do not include account/session IDs, device identifiers, or IP addresses.
 
 ## Incidents, containment, and recovery
 
@@ -44,9 +44,9 @@ Incidents are database-backed. Allowed lifecycle transitions are `OPEN → INVES
 
 The incident endpoint `POST /api/incidents/{id}/contain` changes the **incident status**. Tenant/security admins can also manually contain an active same-tenant account through `POST /api/containment/users/{userId}`; the endpoint locks the account, revokes active sessions, records a security event, and opens or updates the incident. There is no manual account-release endpoint.
 
-Self-service recovery uses a six-digit code tied to a UUID recovery-request ID. The code is stored as a SHA-256 hash, expires after 15 minutes, and five incorrect verification attempts fail that request and record a recovery-abuse incident. The five-attempt limit is per request; starting a newer request expires an older pending request, and no request-rate limiter is configured. Verification is idempotent after success; a completed request cannot be completed again. Completion requires a verified, unexpired request and a new password of at least eight characters. It activates the account, clears its failed-login count, revokes all existing sessions, updates contained incidents, records the recovery event, and creates a new session. Recovery history is restricted to tenant/security admins and the caller’s tenant.
+Self-service recovery uses a six-digit code tied to a UUID recovery-request ID. The code is stored as a SHA-256 hash, expires after 15 minutes, and five incorrect verification attempts fail that request and record a recovery-abuse incident. The five-attempt limit is per request; starting a newer request expires an older pending request, and no request-rate limiter is configured. Verification and completion persist their state changes transactionally; a completed request cannot be completed again. Completion requires a verified, unexpired request and a new password of at least eight characters. It activates the account, clears its failed-login count, revokes all existing sessions, updates contained incidents, records the recovery event, and creates a new session. Recovery history is restricted to tenant/security admins and the caller’s tenant.
 
-No email or SMS delivery provider or recovery-request rate limiter is configured. A valid request immediately changes the account to `RECOVERY_IN_PROGRESS`. By default, `APP_RECOVERY_EXPOSE_TEST_CODE` is `false`, so `/api/recovery/request` returns the same generic response for matching and non-matching emails and includes neither a request ID nor a code. Since the local verification provider does not send messages, recovery cannot be completed in this default configuration and the account remains unable to log in until recovery is completed. If `APP_RECOVERY_EXPOSE_TEST_CODE=true`, a request for a matching, non-disabled account returns its request ID and local test code; unknown and disabled accounts still receive the generic response. This opt-in reveals account existence and must only be used on a private local development machine, never in a public or production environment. Treat a recovery-request ID like a bearer credential.
+No email or SMS delivery provider or recovery-request rate limiter is configured. The local provider returns a test code only when `APP_RECOVERY_EXPOSE_TEST_CODE=true`; with the flag off, it does not deliver a message. In the production profile, a fail-closed provider reports delivery unavailable until a real provider is configured, so a request returns the generic response and does not create a recovery request or change account status. By default, `/api/recovery/request` returns the same generic response for matching and non-matching emails and includes neither a request ID nor a code. If the test-code flag is enabled outside the production profile, a request for a matching, non-disabled account returns its request ID and local test code; unknown and disabled accounts still receive the generic response. This opt-in reveals account existence and must only be used on a private local development machine, never in a public or production environment. Treat a recovery-request ID like a bearer credential.
 
 ## Frontend coverage
 
@@ -105,7 +105,7 @@ Local development uses Hibernate `ddl-auto=update` and keeps Flyway disabled to 
 
 For a deployment behind HTTPS, set `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `APP_CORS_ALLOWED_ORIGINS`. Set the API origin once in `frontend/assets/js/deployment-config.js` when the frontend and API use separate hosts; if Nginx serves both from one origin and proxies `/api`, the default is same-origin. Keep credentials in the host's secret manager or service environment, never in source files. The production profile disables sample data and test-code exposure, validates the schema, and keeps ML in shadow mode.
 
-The project is not yet ready for unrestricted public production use: account-recovery delivery has no email/SMS provider, the bearer token is stored in browser `localStorage`, and there is no distributed login/recovery rate limiter or schema migration system. AWS resources, HTTPS/domain setup, and recovery email delivery still need to be configured and verified before a public launch.
+The project is not yet ready for unrestricted public production use: account-recovery delivery has no email/SMS provider, the bearer token is stored in browser `localStorage`, and there is no distributed login/recovery rate limiter. AWS infrastructure configuration is prepared but all optional Terraform integrations are disabled and unapplied. AWS monitoring, SSM access, database exports, HTTPS/domain setup, and production browser workflows must be verified before an AWS launch.
 
 ## API and design references
 
@@ -132,7 +132,7 @@ Project design documents:
 - [Threat scenarios](docs/06-threat-scenarios.md)
 - [Terraform status](terraform/README.md)
 
-The database design document is a design draft; `database/schema_draft.sql` is not the runtime schema. Terraform contains no AWS resources. EBS snapshot recovery and AWS deployment are not implemented.
+The database design document is a design draft; `database/schema_draft.sql` is not the runtime schema. The runtime production schema uses versioned Flyway SQL migrations; the local profile keeps Flyway disabled. Terraform defines optional AWS integrations with all switches disabled by default; no AWS resource is managed or deployed by this repository.
 
 ## Testing and manual checks
 
@@ -142,7 +142,7 @@ Run the backend unit and controller test suite from `backend/`:
 mvn test
 ```
 
-On December 11, 2026, the complete Maven suite passed 114 tests with no failures, errors, or skips. Maven ran on Java 24.0.2 and the compiler used `--release 17`; Java 17 runtime execution has not been verified. The test invocation supplied the locally installed Mockito jar as a Java agent because default self-attachment stalled in this environment. All 15 frontend JavaScript files also passed `node --check`. MySQL-backed browser checks have been reported as passing by the project owner but were not run by this build. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
+On December 19, 2026, the complete Maven suite passed 119 tests with no failures, errors, or skips. Maven ran on Java 24.0.2 and the compiler used `--release 17`; Java 17 runtime execution has not been verified. The test invocation supplied the locally installed Mockito 5.17.0 jar as a Java agent because default self-attachment stalled in this environment. All 16 frontend JavaScript files passed `node --check`. MySQL-backed browser checks have been reported as passing by the project owner but were not run in this build. The repository contains a [risk-score evaluation script](tests/ml-evaluation/README.md); no trusted labeled dataset is included and no real-world model accuracy is claimed.
 
 With the backend running, call `curl http://localhost:8080/api/health` or run `tests/health-check.sh`. On Windows, use Git Bash for the script or run `curl.exe http://localhost:8080/api/health`. The Postman collection and **ATO Local** environment are in `tests/postman/`; import both and select that environment. The collection covers health, authentication, users/tenant isolation, sessions, security events, and risk assessments; it does not cover every incident, recovery, or risk-intelligence route.
 
@@ -157,4 +157,7 @@ Application logs go to the console and `backend/logs/ato-containment.log` when t
 - `database/` — local database initialization and draft schema
 - `docs/` — architecture, workflow, database, API, and threat documentation
 - `tests/` — health check, Postman collection, and score evaluation script (requires trusted labels)
-- `terraform/` — reserved; no AWS resources are defined or deployed
+- `terraform/` — optional AWS integration definitions; all creation switches default to false
+- `.github/workflows/` — Java, frontend, Terraform and secret verification workflow (not a production deployment workflow)
+
+AWS deployment and security notes are in [AWS architecture](AWS_ARCHITECTURE.md), [deployment guide](AWS_DEPLOYMENT_GUIDE.md), [security integrations](AWS_SECURITY_INTEGRATION.md), [cost review](AWS_COST_REPORT.md), [backup and recovery](AWS_BACKUP_AND_RECOVERY.md), [monitoring and alerts](AWS_MONITORING_AND_ALERTING.md), and [manual verification checklist](AWS_MANUAL_ACTIONS.md).

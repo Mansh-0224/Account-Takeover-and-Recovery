@@ -1,11 +1,17 @@
 # AWS Integration Audit and Costed Plan
 
+## Repository follow-up — 19 December 2026
+
+The previous AWS inventory below is a read-only snapshot from 17 December 2026. A new read-only inventory on 19 December confirmed the existing `t3.micro` instance is running with EC2/system status `ok`, basic monitoring disabled, one attached encrypted 8 GiB volume, no instance profile, and no SSM managed node. It also confirmed zero `us-east-1` CloudTrail trails, CloudWatch alarms/log groups, SNS topics, S3 buckets, EBS snapshots, AWS Backup plans, SSM parameters, Secrets Manager secrets, CloudFront distributions, Route 53 zones, ACM certificates, API Gateway APIs, and WAF ACLs. GuardDuty remains unverified because `ListDetectors` returned `SubscriptionRequiredException`.
+
+Repository follow-up adds optional Terraform definitions and a CI workflow, all with AWS resource switches disabled by default. These definitions have not been run through Terraform/Checkov and have not been applied. This follow-up made no AWS writes. See the current [AWS staging readiness report](AWS_STAGING_READINESS_REPORT.md) and [AWS cost review](AWS_COST_REPORT.md).
+
 **Reviewed:** 17 December 2026
 **Scope:** Repository review and read-only AWS API inventory. No AWS resource or application setting was changed.
 
 ## Audit result
 
-The repository contains no Terraform resources, AWS SDK dependency, AWS client, or application integration for AWS storage, monitoring, identity, threat detection, notifications, geolocation, or backups. `terraform/README.md` explicitly says no Terraform resources are defined. The backend is a Spring Boot application with production environment variables, Flyway migrations, and a disabled geolocation provider; the frontend uses a Vercel API rewrite.
+At the time of the 17 December inventory, the repository had no Terraform resources or AWS SDK application client. The 19 December follow-up adds optional Terraform resources, but no AWS SDK integration for application-side storage, monitoring, identity, threat detection, notifications, or geolocation. The backend is a Spring Boot application with environment-based production configuration and Flyway migrations; the frontend uses a Vercel API rewrite.
 
 The latest owner-reported live arrangement is Vercel for the frontend and backend with a MySQL-compatible TiDB Cloud database. This is distinct from the older EC2/MariaDB/Nginx host. The local repository does not prove either provider's current runtime state. Do not migrate data or tear down either arrangement based on this report.
 

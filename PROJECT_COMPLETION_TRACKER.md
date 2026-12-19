@@ -1,5 +1,38 @@
 # Project Completion Tracker
 
+## Current update — 19 December 2026
+
+### Completed in this review
+
+- Starting checkout was clean on `main` at `2e4ab70`, matching `origin/main` by status. No commit or push was made.
+- Full Maven suite: **119 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** on Java 24.0.2 with `--release 17`. A Java 17 runtime is not installed in the searched Java directories.
+- Frontend `node --check` passed for 16 JavaScript files. Backend and frontend Vercel JSON files parsed successfully. GitHub Actions workflow YAML parsed successfully with PyYAML.
+- Built `backend/target/ato-containment-backend-0.1.0-SNAPSHOT.jar`: 63,548,571 bytes; SHA-256 `ED472AE85D57F35C4166032410538C3FA7C46C816FA19AD06A964D7B7148D723`.
+- Corrected backend Vercel container service entrypoint to `Dockerfile.vercel`; not redeployed.
+- Production now selects an unavailable recovery provider until delivery exists; failed delivery leaves the account unchanged. Recovery state transitions are transactional. Added a regression test.
+- Security-event application logs no longer include tenant ID, user ID, or IP address. Database audit records are unchanged. Health failures log only the exception class.
+- Session and password-change logs omit IDs and device/network details; UUID path segments are masked in request logs and API error paths. Added regression tests for path masking. Runtime deployed-log redaction remains unverified.
+- Added optional Terraform for SSM instance role preparation, CloudWatch logs/alarms, SNS, CloudTrail/EventBridge, and private S3 exports; creation switches default off. Added a no-deploy CI workflow and AWS architecture/deployment/security/cost/backup/monitoring/verification documentation.
+- Read-only AWS inventory confirmed a running `t3.micro` with status checks `ok`, no role/SSM registration, and no CloudTrail, CloudWatch alarms/logs, SNS topics, S3 buckets, EBS snapshots, AWS Backup plans, SSM parameters, Secrets Manager secrets, CloudFront, Route 53, ACM, API Gateway, or WAF resources in the queried scope. GuardDuty is unverified due to `SubscriptionRequiredException`. No AWS writes occurred.
+
+### Remaining gaps
+
+- No login or recovery-request rate limiter. Safe proxy/client identification and durable shared enforcement must be designed before adding one.
+- No real email/SMS recovery delivery; the production path now fails closed without changing account status. No medium-risk step-up challenge workflow.
+- ML remains advisory and lacks trusted labeled data. The existing synthetic probe still reports one false positive out of one benign scenario; this is not an accuracy estimate.
+- Java 17 runtime test, Terraform format/validate, Checkov, Docker build, MySQL/TiDB integration, and browser end-to-end checks were not run here. Terraform CLI, Checkov, AWS CLI, and a running Docker daemon are unavailable; Java 17 was not found.
+- Current Vercel configuration, EC2 site/API, production DB, TiDB restore, CloudWatch/SNS, CloudTrail/EventBridge, and S3 backup/restore require owner verification. The AWS inventory did not modify any resource.
+- Existing AWS spend and TiDB/Vercel charges must be reviewed; the reported $5/month target is not guaranteed by the current always-on EC2 design.
+
+### Test/verification details
+
+- First `mvn -B test` attempt stalled during Mockito self-attachment under Java 24. Rerunning with the locally installed Mockito 5.17.0 jar as a Surefire Java agent completed successfully; project dependencies/configuration were not changed for this workaround.
+- `mvn -B -DskipTests package` completed successfully and produced the fresh JAR noted above.
+- Docker build was not run because the local Docker daemon was unavailable. Terraform/Checkov checks were not run because the CLIs are unavailable.
+- No production deployment, DB migration, AWS modification, DNS change, commit, or push was performed.
+
+---
+
 Last reviewed: 11 December 2026
 
 ## Verification completed

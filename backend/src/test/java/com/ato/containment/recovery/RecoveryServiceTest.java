@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -110,6 +111,25 @@ class RecoveryServiceTest {
         when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
 
         assertThat(recoveryService.request(user.getEmail(), "1.2.3.4", "device-1")).isEmpty();
+    }
+
+    @Test
+    void request_whenDeliveryIsUnavailable_doesNotLockAccountOrCreateRecoveryRequest() {
+        when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        RecoveryRequest previous = new RecoveryRequest();
+        previous.setUser(user);
+        previous.setStatus(RecoveryStatus.PENDING);
+        when(recoveryRequestRepository.findByUserIdAndStatus(user.getId(), RecoveryStatus.PENDING))
+                .thenReturn(List.of(previous));
+        VerificationProvider unavailable = (u, code) -> new VerificationProvider.DeliveryResult(false, null);
+        recoveryService = new RecoveryService(userRepository, recoveryRequestRepository, unavailable,
+                new SessionService(sessionRepository, securityEventService), securityEventService, incidentService);
+
+        assertThat(recoveryService.request(user.getEmail(), "1.2.3.4", "device-1")).isEmpty();
+        assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(previous.getStatus()).isEqualTo(RecoveryStatus.PENDING);
+        verify(recoveryRequestRepository, never()).save(any(RecoveryRequest.class));
+        verify(userRepository, never()).save(any(User.class));
     }
 
     @Test

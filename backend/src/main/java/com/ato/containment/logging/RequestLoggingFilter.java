@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.regex.Pattern;
 
 /**
  * Logs one line per request: method, path, HTTP status and duration.
@@ -21,6 +22,12 @@ import java.io.IOException;
 public class RequestLoggingFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RequestLoggingFilter.class);
+    private static final Pattern UUID_PATH_SEGMENT = Pattern.compile(
+            "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
+    public static String safePath(String path) {
+        return path == null ? "" : UUID_PATH_SEGMENT.matcher(path).replaceAll("{id}");
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -32,7 +39,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         } finally {
             long elapsedMs = System.currentTimeMillis() - start;
             log.info("{} {} -> {} ({} ms)",
-                    request.getMethod(), request.getRequestURI(), response.getStatus(), elapsedMs);
+                    request.getMethod(), safePath(request.getRequestURI()), response.getStatus(), elapsedMs);
         }
     }
 }

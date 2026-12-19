@@ -1,5 +1,15 @@
 # AWS Staging Readiness Report
 
+## Current readiness update — 19 December 2026
+
+**Status: NO-GO for an AWS production cutover; local changes are prepared for review.** The checkout was `main` at `2e4ab70` with a clean starting tree. Read-only AWS Core inventory confirmed the existing `t3.micro` EC2 instance is running with instance/system checks `ok`, one attached encrypted 8 GiB volume, no IAM instance profile, and no SSM managed-node registration. In `us-east-1`, the inventory found no CloudTrail trail, CloudWatch alarms/log groups, SNS topics, S3 buckets, EBS snapshots, AWS Backup plans, SSM parameters, Secrets Manager secrets, CloudFront distributions, Route 53 hosted zones, ACM certificates, API Gateway APIs, or WAF web ACLs. GuardDuty inventory returned `SubscriptionRequiredException`, so its state remains unverified.
+
+Local changes now include an explicit Vercel container entrypoint, fail-closed production recovery delivery, safer security and request logging, optional opt-in Terraform definitions, CI checks, and AWS deployment/security documentation. Full Maven tests passed **119/119** on Java 24 using Java 17 release compilation. A fresh JAR was built. Terraform and Docker image validation could not run because Terraform is not installed and the local Docker daemon is unavailable. A Java 17 runtime was not found. No AWS resource, production database, Vercel deployment, or DNS setting was changed.
+
+Immediate blockers remain real recovery delivery, login/recovery throttling, medium-risk step-up verification, Java 17 runtime validation, Terraform/Checkov validation, and cloud-side deployment/monitoring/backup tests. Review [AWS_MANUAL_ACTIONS.md](AWS_MANUAL_ACTIONS.md) before any apply or production rollout.
+
+---
+
 **Reviewed:** 11 December 2026
 **Repository:** `main` at `6c0bfe2` (`origin/main` matched at start)
 **Scope:** Local source/configuration review only. No AWS account, instance, database, network, DNS, or billing resource was accessed or changed.

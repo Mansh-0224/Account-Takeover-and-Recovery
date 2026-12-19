@@ -67,8 +67,7 @@ public class SessionService {
         session.setStatus(SessionStatus.ACTIVE);
         sessionRepository.save(session);
 
-        log.info("Session created: sessionId={} userId={} tenantId={} deviceId={} ip={}",
-                session.getId(), user.getId(), user.getTenant().getId(), deviceId, ipAddress);
+        log.info("Session created.");
         securityEventService.record(user.getTenant().getId(), user.getId(), EventType.SESSION_CREATED,
                 ipAddress, deviceId, Severity.INFO, "New session created.");
 
@@ -155,7 +154,7 @@ public class SessionService {
         Session session = sessionRepository.findByIdAndUserId(sessionId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("No session found with this id."));
         markRevoked(session);
-        log.info("Session revoked: sessionId={} userId={}", sessionId, userId);
+        log.info("Session revoked.");
     }
 
     /**
@@ -182,7 +181,7 @@ public class SessionService {
             }
             markRevoked(session);
         }
-        log.info("All sessions revoked for userId={} (except sessionId={})", userId, exceptSessionId);
+        log.info("Account sessions revoked.");
     }
 
     private void markRevoked(Session session) {
@@ -190,7 +189,7 @@ public class SessionService {
         session.setRevokedAt(Instant.now());
         sessionRepository.save(session);
         securityEventService.record(session.getTenantId(), session.getUser().getId(), EventType.SESSION_REVOKED,
-                session.getIpAddress(), session.getDeviceId(), Severity.INFO, "Session " + session.getId() + " revoked.");
+                session.getIpAddress(), session.getDeviceId(), Severity.INFO, "Session revoked.");
     }
 
     private String generateToken() {

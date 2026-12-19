@@ -183,7 +183,7 @@ public class AuthService {
 
         securityEventService.record(user.getTenant().getId(), user.getId(), EventType.PASSWORD_CHANGED,
                 null, null, Severity.MEDIUM, "Password changed.");
-        log.info("Password changed. userId={}", user.getId());
+        log.info("Password changed.");
     }
 
     public BCryptPasswordEncoder passwordEncoder() {

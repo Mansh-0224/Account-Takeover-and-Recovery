@@ -17,6 +17,7 @@ import com.ato.containment.service.SecurityEventService;
 import com.ato.containment.service.SessionService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -70,6 +71,7 @@ public class RecoveryService {
      * exact same response either way, so this can never be used to discover
      * which emails have accounts.
      */
+    @Transactional
     public Optional<StartResult> request(String email, String ip, String device) {
         if (email == null || email.isBlank()) {
             return Optional.empty();
@@ -84,15 +86,20 @@ public class RecoveryService {
             return Optional.empty(); // disabled accounts need an admin, not self-service recovery
         }
 
-        // A newer request always supersedes an older one -- "do not allow
-        // older/invalid requests to bypass the newest security state".
+        String rawCode = generateCode();
+        VerificationProvider.DeliveryResult delivery = verificationProvider.deliver(user, rawCode);
+        if (!delivery.delivered()) {
+            return Optional.empty();
+        }
+
+        // A newer successfully delivered request supersedes older pending ones.
+        // Keep the current request valid if the delivery provider is unavailable.
         recoveryRequestRepository.findByUserIdAndStatus(user.getId(), RecoveryStatus.PENDING)
                 .forEach(old -> {
                     old.setStatus(RecoveryStatus.EXPIRED);
                     recoveryRequestRepository.save(old);
                 });
 
-        String rawCode = generateCode();
         RecoveryRequest req = new RecoveryRequest();
         req.setUser(user);
         req.setTenantId(user.getTenant().getId());
@@ -102,8 +109,6 @@ public class RecoveryService {
 
         user.setStatus(UserStatus.RECOVERY_IN_PROGRESS);
         userRepository.save(user);
-
-        VerificationProvider.DeliveryResult delivery = verificationProvider.deliver(user, rawCode);
 
         securityEventService.record(user.getTenant().getId(), user.getId(), EventType.RECOVERY_STARTED,
                 ip, device, Severity.MEDIUM, "Recovery requested.");
@@ -117,6 +122,7 @@ public class RecoveryService {
                 .orElseThrow(() -> new ResourceNotFoundException("No recovery request found with this id."));
     }
 
+    @Transactional(noRollbackFor = RecoveryException.class)
     public RecoveryRequest verify(String requestId, String code, String ip, String device) {
         RecoveryRequest req = getPublic(requestId);
 
@@ -162,6 +168,7 @@ public class RecoveryService {
     public record CompleteResult(String sessionToken, User user) {
     }
 
+    @Transactional(noRollbackFor = RecoveryException.class)
     public CompleteResult complete(String requestId, String newPassword, String ip, String device) {
         RecoveryRequest req = getPublic(requestId);
 

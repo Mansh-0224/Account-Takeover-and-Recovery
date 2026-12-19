@@ -1,6 +1,7 @@
 package com.ato.containment.recovery;
 
 import com.ato.containment.model.User;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
  * in the recovery flow needs to change.
  */
 @Component
+@Profile("!prod")
 public class LocalVerificationProvider implements VerificationProvider {
 
     @Override
